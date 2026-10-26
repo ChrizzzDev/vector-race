@@ -38,7 +38,7 @@ func _build_sky() -> void:
 	atmosphere.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	atmosphere.fog_enabled = true
 	atmosphere.fog_light_color = Color("728aa4")
-	atmosphere.fog_density = 0.012
+	atmosphere.fog_density = 0.018
 	var world := WorldEnvironment.new()
 	world.environment = atmosphere
 	add_child(world)
@@ -80,19 +80,19 @@ func _height_at(x: float, z: float) -> float:
 	var broad := noise.get_noise_2d(x, z)
 	var ridge_wave := sin(x * 0.11 + z * 0.035 + broad * 2.5) * cos(z * 0.10 - x * 0.025 + broad * 1.4)
 	var ridge := pow(0.5 + 0.5 * ridge_wave, 1.2)
-	var raw_height := -12.5 + ridge * 9.5 + broad * 3.0 + detail_noise.get_noise_2d(x, z) * 1.0
+	var raw_height := -11.5 + ridge * 10.0 + broad * 3.2 + detail_noise.get_noise_2d(x, z) * 1.8
 	var dx := maxf(0.0, maxf(-x, x - TrackValidator.WIDTH))
 	var dz := maxf(0.0, maxf(-z, z - TrackValidator.HEIGHT))
-	var fade := clampf(Vector2(dx, dz).length() / 5.0, 0.0, 1.0)
+	var fade := clampf(Vector2(dx, dz).length() / 4.0, 0.0, 1.0)
 	fade = fade * fade * (3.0 - 2.0 * fade)
-	return minf(-2.3, lerpf(-3.4, raw_height, fade))
+	return minf(-1.25, lerpf(-2.6, raw_height, fade))
 
 func _append_triangle(vertices: PackedVector3Array, normals: PackedVector3Array, colors: PackedColorArray, a: Vector3, b: Vector3, c: Vector3) -> void:
 	var normal := (b - a).cross(c - a).normalized()
 	var level := (a.y + b.y + c.y) / 3.0
-	var rock := smoothstep(-11.5, -5.2, level)
-	var snow := smoothstep(-4.4, -2.5, level)
-	var color := Color("12243f").lerp(Color("66819b"), rock).lerp(Color("edf5ff"), snow)
+	var rock := smoothstep(-10.5, -4.5, level)
+	var snow := smoothstep(-3.0, -1.35, level)
+	var color := Color("10213e").lerp(Color("667f99"), rock).lerp(Color("edf5ff"), snow)
 	for point in [a, b, c]:
 		vertices.append(point)
 		normals.append(normal)

@@ -10,6 +10,9 @@ var selected_rotation := 0
 var hovered_cell := Vector2i(-1, -1)
 var ghost: TrackPieceView
 var pieces_root: Node3D
+var editor_ground: MeshInstance3D
+var editor_platform: MeshInstance3D
+var editor_grid: MeshInstance3D
 var debug_overlay: TrackDebugOverlay
 var cut_marker: MeshInstance3D
 var decorations: TrackDecorationView
@@ -78,6 +81,7 @@ func _build_world() -> void:
 	ground_material.albedo_color = Color("1d2635")
 	ground.material_override = ground_material
 	add_child(ground)
+	editor_ground = ground
 	var platform := MeshInstance3D.new()
 	var platform_mesh := BoxMesh.new()
 	platform_mesh.size = Vector3(TrackValidator.WIDTH, 0.42, TrackValidator.HEIGHT)
@@ -87,6 +91,7 @@ func _build_world() -> void:
 	platform_material.albedo_color = Color("111d31")
 	platform.material_override = platform_material
 	add_child(platform)
+	editor_platform = platform
 
 	var grid := MeshInstance3D.new()
 	var lines := ImmediateMesh.new()
@@ -104,6 +109,7 @@ func _build_world() -> void:
 	grid_material.albedo_color = Color("3b4a60")
 	grid.material_override = grid_material
 	add_child(grid)
+	editor_grid = grid
 
 	pieces_root = Node3D.new()
 	add_child(pieces_root)
@@ -832,6 +838,7 @@ func _start_drive(source: Control = null) -> void:
 		return
 	car.visible = false
 	race_mode = true
+	_set_editor_floor_visible(false)
 	vector_arrows.visible = true
 	_transition_panels(source if source != null else editor_panel, vector_panel)
 	ghost.visible = false
@@ -933,8 +940,14 @@ func _exit_drive() -> void:
 	race_car.end_drive()
 	ghost_car.stop()
 	race_mode = false
+	_set_editor_floor_visible(true)
 	vector_arrows.visible = false
 	_transition_panels(vector_panel, editor_panel)
 	planning_markers.clear()
 	_update_ghost()
 	_show_validation()
+
+func _set_editor_floor_visible(show: bool) -> void:
+	editor_ground.visible = show
+	editor_platform.visible = show
+	editor_grid.visible = show

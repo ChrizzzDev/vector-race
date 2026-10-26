@@ -6,6 +6,15 @@ var body: Node3D
 func setup(piece: TrackPieceData, ghost: bool = false) -> void:
 	body = Node3D.new()
 	add_child(body)
+	var support := MeshInstance3D.new()
+	var support_mesh := BoxMesh.new()
+	support_mesh.size = Vector3(piece.footprint(), 0.24, piece.footprint())
+	support.mesh = support_mesh
+	support.position = Vector3(piece.center().x, -0.14, piece.center().y)
+	var support_material := StandardMaterial3D.new()
+	support_material.albedo_color = Color("172438")
+	support.material_override = support_material
+	body.add_child(support)
 	var scene := piece.escena_visual if piece.escena_visual != null else TrackPieceData.default_visual_scene(piece.kind)
 	if scene == null:
 		return
