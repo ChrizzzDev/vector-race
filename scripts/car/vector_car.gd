@@ -16,6 +16,7 @@ var fall_tween: Tween
 var wheel_spinners: Array[Node3D] = []
 var front_steering: Array[Node3D] = []
 var brake_lights: StandardMaterial3D
+var body_anchor: Node3D
 var fall_meshes: Array[MeshInstance3D] = []
 var using_imported_model := false
 
@@ -93,6 +94,7 @@ func _build_imported_model() -> bool:
 		wheel.position = Vector3.ZERO
 		rolling.add_child(wheel)
 		wheel_spinners.append(rolling)
+	body_anchor = model.find_child("body", true, false) as Node3D
 	return true
 
 func _build_low_poly_visual() -> void:
@@ -102,6 +104,7 @@ func _build_low_poly_visual() -> void:
 	shell_material.vertex_color_use_as_albedo = true
 	shell.material_override = shell_material
 	visual_root.add_child(shell)
+	body_anchor = shell
 	var cabin := MeshInstance3D.new()
 	cabin.mesh = _cabin_mesh()
 	var glass_material := _make_material(Color.WHITE)
@@ -141,17 +144,19 @@ func _build_low_poly_visual() -> void:
 func _build_lights() -> void:
 	var headlights := _make_material(Color("dffaff"), 2.2)
 	brake_lights = _make_material(Color("ff3e5d"), 1.1)
-	var lamp_mesh := SphereMesh.new()
-	lamp_mesh.radius = 0.05
-	lamp_mesh.height = 0.10
+	var lamp_mesh := BoxMesh.new()
+	lamp_mesh.size = Vector3(0.20, 0.08, 0.025) if using_imported_model else Vector3(0.075, 0.035, 0.018)
 	for side in [-1.0, 1.0]:
 		for front in [true, false]:
 			var lamp := MeshInstance3D.new()
 			lamp.mesh = lamp_mesh
 			lamp.material_override = headlights if front else brake_lights
-			lamp.position = Vector3(side * 0.105, 0.205, -0.385 if front else 0.37)
-			lamp.scale = Vector3(0.9, 0.5, 0.35)
-			visual_root.add_child(lamp)
+			if using_imported_model:
+				# El GLB mira hacia +Z antes de la rotación del modelo.
+				lamp.position = Vector3(side * 0.40, 0.075, 1.285 if front else -1.285)
+			else:
+				lamp.position = Vector3(side * 0.095, 0.145, -0.407 if front else 0.387)
+			body_anchor.add_child(lamp)
 
 func _collect_fall_meshes(node: Node) -> void:
 	if node is MeshInstance3D:

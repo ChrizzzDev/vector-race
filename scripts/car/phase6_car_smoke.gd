@@ -10,6 +10,16 @@ func _check(car: VectorCar) -> void:
 	if not car.using_imported_model or car.wheel_spinners.size() != 4 or car.front_steering.size() != 2 or car.fall_meshes.size() < 9:
 		_fail("Faltan carrocería, cabina, luces o ruedas")
 		return
+	var attached_lights := 0
+	for child in car.body_anchor.get_children():
+		if child is MeshInstance3D and (child as MeshInstance3D).mesh is BoxMesh:
+			attached_lights += 1
+			if child.position.y > 0.12:
+				_fail("Un faro está suspendido sobre la carrocería")
+				return
+	if attached_lights != 4:
+		_fail("Los faros no están anclados a la carrocería")
+		return
 	car.physics.velocity = Vector2(0, -3)
 	car.physics.is_braking = true
 	car.physics.lateral_speed = 0.8
