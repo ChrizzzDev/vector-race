@@ -4,6 +4,8 @@ extends Node3D
 const GRID := 96
 const CELL_SIZE := 1.35
 const ORIGIN := Vector2(-55.0, -50.0)
+const SKIRT_HEIGHT := -4.0
+const PEAK_LIMIT := 3.0
 
 var noise := FastNoiseLite.new()
 var detail_noise := FastNoiseLite.new()
@@ -20,6 +22,8 @@ func set_platform_size(origin: Vector2i, width: int, height: int) -> void:
 	platform_origin = origin
 	platform_width = width
 	platform_height = height
+	if not is_node_ready():
+		return
 	_build_terrain()
 
 func _ready() -> void:
@@ -58,16 +62,23 @@ func _build_terrain() -> void:
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var colors := PackedColorArray()
+	var heights := PackedFloat32Array()
+	heights.resize((GRID + 1) * (GRID + 1))
+	for z in range(GRID + 1):
+		for x in range(GRID + 1):
+			heights[z * (GRID + 1) + x] = _height_at(ORIGIN.x + x * CELL_SIZE, ORIGIN.y + z * CELL_SIZE)
 	for z in range(GRID):
 		for x in range(GRID):
 			var x0 := ORIGIN.x + x * CELL_SIZE
 			var x1 := x0 + CELL_SIZE
 			var z0 := ORIGIN.y + z * CELL_SIZE
 			var z1 := z0 + CELL_SIZE
-			var a := Vector3(x0, _height_at(x0, z0), z0)
-			var b := Vector3(x1, _height_at(x1, z0), z0)
-			var c := Vector3(x0, _height_at(x0, z1), z1)
-			var d := Vector3(x1, _height_at(x1, z1), z1)
+			var row := z * (GRID + 1)
+			var next_row := (z + 1) * (GRID + 1)
+			var a := Vector3(x0, heights[row + x], z0)
+			var b := Vector3(x1, heights[row + x + 1], z0)
+			var c := Vector3(x0, heights[next_row + x], z1)
+			var d := Vector3(x1, heights[next_row + x + 1], z1)
 			_append_triangle(vertices, normals, colors, a, c, b)
 			_append_triangle(vertices, normals, colors, b, c, d)
 	var arrays := []
@@ -95,17 +106,17 @@ func _height_at(x: float, z: float) -> float:
 	var dx := maxf(0.0, maxf(float(platform_origin.x) - x, x - float(platform_origin.x + platform_width)))
 	var dz := maxf(0.0, maxf(float(platform_origin.y) - z, z - float(platform_origin.y + platform_height)))
 	var distance := Vector2(dx, dz).length()
-	# Una cordillera anular rodea los cuatro bordes sin sobresalir de la plataforma.
-	var ridge := exp(-pow((distance - 9.0) / 13.0, 2.0))
-	var raw_height := -15.0 + ridge * (10.0 + broad * 5.0) + detail * 3.8
-	var fade := smoothstep(0.0, 3.0, distance)
-	return minf(-3.2, lerpf(-3.4, raw_height, fade))
+	# La falda queda baja junto a la pista; la cresta se eleva más lejos.
+	var ridge := exp(-pow((distance - 12.0) / 10.0, 2.0))
+	var raw_height := -15.0 + ridge * (16.0 + broad * 6.0) + detail * 3.8
+	var fade := smoothstep(0.0, 6.0, distance)
+	return minf(PEAK_LIMIT, lerpf(SKIRT_HEIGHT, raw_height, fade))
 
 func _append_triangle(vertices: PackedVector3Array, normals: PackedVector3Array, colors: PackedColorArray, a: Vector3, b: Vector3, c: Vector3) -> void:
 	var normal := (b - a).cross(c - a).normalized()
 	var level := (a.y + b.y + c.y) / 3.0
-	var rock := smoothstep(-12.0, -7.0, level)
-	var snow := smoothstep(-6.2, -3.4, level)
+	var rock := smoothstep(-10.0, -2.0, level)
+	var snow := smoothstep(0.5, 3.0, level)
 	var color := Color("0b1734").lerp(Color("555f78"), rock).lerp(Color("e2edff"), snow)
 	for point in [a, b, c]:
 		vertices.append(point)
