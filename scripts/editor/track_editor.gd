@@ -367,13 +367,15 @@ func _build_ui() -> void:
 	invalid_message = Label.new()
 	invalid_message.theme = ui_theme
 	invalid_message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	invalid_message.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	invalid_message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	invalid_message.add_theme_color_override("font_color", UITheme.error_color())
 	invalid_message.add_theme_font_size_override("font_size", 24)
 	invalid_message.anchor_right = 1.0
 	invalid_message.offset_left = 16
 	invalid_message.offset_right = -16
-	invalid_message.offset_top = 24
-	invalid_message.offset_bottom = 70
+	invalid_message.offset_top = 16
+	invalid_message.offset_bottom = 88
 	invalid_message.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	invalid_message.visible = false
 	layer.add_child(invalid_message)
