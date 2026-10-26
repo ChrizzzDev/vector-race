@@ -9,6 +9,8 @@ var medal_icons: Array[Label] = []
 var medal_lit := [false, false, false, false]
 var teacher_panel: PanelContainer
 var telemetry: Label
+var medal_sound: AudioStreamPlayer
+var medal_combo := 0
 
 func _ready() -> void:
 	super._ready()
@@ -38,6 +40,19 @@ func _ready() -> void:
 		medals_grid.add_child(icon)
 		icon.resized.connect(func() -> void: icon.pivot_offset = icon.size * 0.5)
 		medal_icons.append(icon)
+	medal_sound = AudioStreamPlayer.new()
+	var chime := AudioStreamWAV.new()
+	chime.format = AudioStreamWAV.FORMAT_16_BITS
+	chime.mix_rate = 22050
+	var data := PackedByteArray()
+	data.resize(2200 * 2)
+	for i in range(2200):
+		var t := float(i) / 22050.0
+		var envelope := pow(1.0 - float(i) / 2200.0, 2.0)
+		data.encode_s16(i * 2, int(sin(TAU * 880.0 * t) * envelope * 6500.0))
+	chime.data = data
+	medal_sound.stream = chime
+	add_child(medal_sound)
 	var teacher_button := Button.new()
 	teacher_button.text = "Modo profesor (Tab)"
 	teacher_button.focus_mode = Control.FOCUS_NONE
@@ -92,6 +107,7 @@ func show_attempt(attempt: RaceAttempt) -> void:
 		_set_medal(2, awards.brake)
 		_set_medal(3, awards.speed)
 	else:
+		medal_combo = 0
 		for i in range(4):
 			_set_medal(i, false)
 
@@ -104,5 +120,31 @@ func _set_medal(index: int, lit: bool) -> void:
 	if lit:
 		icon.scale = Vector2.ONE * 1.28
 		create_tween().tween_property(icon, "scale", Vector2.ONE, UITheme.BOUNCE_DURATION).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		medal_combo += 1
+		_play_medal_chime(medal_combo)
+		for i in range(10):
+			var spark := ColorRect.new()
+			spark.color = UITheme.GOLD if i % 3 == 0 else UITheme.CYAN if i % 3 == 1 else UITheme.MAGENTA
+			spark.size = Vector2(4, 4)
+			spark.position = icon.size * 0.5
+			spark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			icon.add_child(spark)
+			var angle := TAU * float(i) / 10.0
+			var target := spark.position + Vector2(cos(angle), sin(angle)) * randf_range(20.0, 42.0)
+			var tween := create_tween().set_parallel(true)
+			tween.tween_property(spark, "position", target, 0.42).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			tween.tween_property(spark, "modulate:a", 0.0, 0.42)
+			tween.chain().tween_callback(spark.queue_free)
 	else:
 		icon.scale = Vector2.ONE
+
+func _play_medal_chime(combo: int) -> void:
+	var player := AudioStreamPlayer.new()
+	player.stream = medal_sound.stream
+	player.pitch_scale = 0.95 + float(combo) * 0.16
+	add_child(player)
+	get_tree().create_timer(0.055 * float(combo - 1), true, false, true).timeout.connect(func() -> void:
+		if is_instance_valid(player):
+			player.play()
+			player.finished.connect(player.queue_free)
+	)

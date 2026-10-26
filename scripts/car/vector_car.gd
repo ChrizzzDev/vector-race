@@ -23,32 +23,33 @@ func _ready() -> void:
 	visual_root = Node3D.new()
 	add_child(visual_root)
 	_build_car_visual()
-	for side in [-1.0, 1.0]:
-		var emitter := Marker3D.new()
-		emitter.position = Vector3(side * 0.15, 0.055, 0.22)
-		add_child(emitter)
-		smoke_emitters.append(emitter)
-		var smoke := CPUParticles3D.new()
-		smoke.amount = 12
-		smoke.lifetime = 0.35
-		smoke.direction = Vector3.UP
-		smoke.spread = 55.0
-		smoke.initial_velocity_min = 0.25
-		smoke.initial_velocity_max = 0.65
-		smoke.gravity = Vector3(0.0, 0.55, 0.0)
-		smoke.local_coords = false
-		smoke.emitting = false
-		var puff := SphereMesh.new()
-		puff.radius = 0.035
-		puff.height = 0.07
-		var puff_material := StandardMaterial3D.new()
-		puff_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		puff_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		puff_material.albedo_color = Color(0.82, 0.89, 0.94, 0.45)
-		puff.material = puff_material
-		smoke.mesh = puff
-		emitter.add_child(smoke)
-		smoke_particles.append(smoke)
+	for axle in [-0.24, 0.22]:
+		for side in [-1.0, 1.0]:
+			var emitter := Marker3D.new()
+			emitter.position = Vector3(side * 0.15, 0.055, axle)
+			add_child(emitter)
+			smoke_emitters.append(emitter)
+			var smoke := CPUParticles3D.new()
+			smoke.amount = 10
+			smoke.lifetime = 0.48
+			smoke.direction = Vector3.UP
+			smoke.spread = 65.0
+			smoke.initial_velocity_min = 0.35
+			smoke.initial_velocity_max = 0.9
+			smoke.gravity = Vector3(0.0, 0.45, 0.0)
+			smoke.local_coords = false
+			smoke.emitting = false
+			var puff := SphereMesh.new()
+			puff.radius = 0.045
+			puff.height = 0.09
+			var puff_material := StandardMaterial3D.new()
+			puff_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			puff_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			puff_material.albedo_color = Color(0.86, 0.91, 0.97, 0.58)
+			puff.material = puff_material
+			smoke.mesh = puff
+			emitter.add_child(smoke)
+			smoke_particles.append(smoke)
 	_build_squeal()
 	visible = false
 
@@ -325,7 +326,7 @@ func _update_skid_feedback() -> void:
 		var target_volume := lerpf(-29.0, -15.0, physics.skid_intensity)
 		squeal.volume_db = lerpf(squeal.volume_db, target_volume, 0.2)
 		squeal.pitch_scale = lerpf(0.78, 1.25, physics.skid_intensity)
-		# Dos puntos de emisión listos para un futuro sistema de humo.
+		# El humo sale de las cuatro ruedas, también con derrape automático.
 		for emitter in smoke_emitters:
 			smoke_requested.emit(emitter.global_position, physics.skid_intensity, physics.handbrake_skid)
 	elif squeal.playing:

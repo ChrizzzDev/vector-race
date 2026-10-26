@@ -87,7 +87,7 @@ func _check_scene(editor: Node) -> void:
 	if car == null or not car.active:
 		_fail("El modo de conducción no se inicia")
 		return
-	if car.smoke_emitters.size() != 2 or car.squeal.stream == null:
+	if car.smoke_emitters.size() != 4 or car.squeal.stream == null:
 		_fail("Faltan los puntos de humo o el sonido de derrape")
 		return
 	# El test comprueba la señal sin abrir reproducción de audio en modo headless.
@@ -96,8 +96,8 @@ func _check_scene(editor: Node) -> void:
 	car.physics.velocity = Vector2(0, -2)
 	car.physics.step(1.0 / 60.0, 0.0, false, 0.0, true)
 	car.call("_update_skid_feedback")
-	if smoke_samples != 2:
-		_fail("El derrape no emitió los dos eventos para el futuro humo")
+	if smoke_samples != 4:
+		_fail("El derrape no emitió los cuatro eventos de humo de las ruedas")
 		return
 	editor.call("_exit_drive")
 	if car.active:

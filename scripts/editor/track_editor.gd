@@ -30,6 +30,10 @@ var best_progress := 0.0
 var falling := false
 var fall_generation := 0
 var fall_label: Label
+var finish_label: Label
+var near_miss_label: Label
+var closest_brake_gap := INF
+var last_brake_shake_msec := 0
 var previous_positions := PackedVector2Array()
 var previous_headings := PackedFloat32Array()
 var race_mode := false
@@ -301,6 +305,34 @@ func _build_ui() -> void:
 	fall_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	fall_label.visible = false
 	layer.add_child(fall_label)
+	finish_label = Label.new()
+	finish_label.theme = ui_theme
+	finish_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	finish_label.add_theme_color_override("font_color", UITheme.GOLD)
+	finish_label.add_theme_font_size_override("font_size", 58)
+	finish_label.anchor_left = 0.5
+	finish_label.anchor_right = 0.5
+	finish_label.offset_left = -320
+	finish_label.offset_right = 320
+	finish_label.offset_top = 64
+	finish_label.offset_bottom = 140
+	finish_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	finish_label.visible = false
+	layer.add_child(finish_label)
+	near_miss_label = Label.new()
+	near_miss_label.theme = ui_theme
+	near_miss_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	near_miss_label.add_theme_color_override("font_color", UITheme.CYAN)
+	near_miss_label.add_theme_font_size_override("font_size", 19)
+	near_miss_label.anchor_left = 0.5
+	near_miss_label.anchor_right = 0.5
+	near_miss_label.offset_left = -340
+	near_miss_label.offset_right = 340
+	near_miss_label.offset_top = 143
+	near_miss_label.offset_bottom = 215
+	near_miss_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	near_miss_label.visible = false
+	layer.add_child(near_miss_label)
 	get_viewport().size_changed.connect(_layout_floating_ui)
 	call_deferred("_animate_piece_bar", true)
 
@@ -849,6 +881,10 @@ func _start_drive(source: Control = null) -> void:
 	_begin_attempt(result.points)
 
 func _begin_attempt(points: PackedVector2Array) -> void:
+	closest_brake_gap = INF
+	last_brake_shake_msec = 0
+	finish_label.visible = false
+	near_miss_label.visible = false
 	attempt = RaceAttempt.new()
 	attempt.configure(points, track.brake_zone_start, track.brake_zone_end, track.medal_time_limit, track.target_finish_speed, track.finish_speed_tolerance)
 	road_limits.configure(track)
@@ -862,6 +898,12 @@ func _on_car_advanced(state: CarPhysics, braking: bool) -> void:
 	if not race_mode or attempt == null or falling:
 		return
 	attempt.observe(state, braking, 1.0 / float(Engine.physics_ticks_per_second), road_limits.distance_to_road(state.position))
+	if braking and state.velocity.length() > 0.4:
+		closest_brake_gap = minf(closest_brake_gap, maxf(maxf(attempt.zone_start - attempt.progress, attempt.progress - attempt.zone_end), 0.0))
+		var now := Time.get_ticks_msec()
+		if state.acceleration.length() >= 4.3 and state.velocity.length() > 1.5 and now - last_brake_shake_msec > 280:
+			ShakeService.shake(0.025, 0.08)
+			last_brake_shake_msec = now
 	ghost_car.advance()
 	vector_panel.show_attempt(attempt)
 	if not attempt.stayed_on_road:
@@ -905,10 +947,63 @@ func _celebrate_finish(point: Vector2) -> void:
 	var count := int(awards.time) + int(awards.road) + int(awards.brake) + int(awards.speed)
 	audio.pitch_scale = 0.8 + 0.13 * count
 	audio.play()
-	_spawn_particles(point)
+	_spawn_confetti(point)
+	finish_label.text = "¡META!"
+	finish_label.visible = true
+	finish_label.pivot_offset = finish_label.size * 0.5
+	finish_label.scale = Vector2.ONE * 0.55
+	finish_label.modulate.a = 0.0
+	var title_tween := create_tween().set_parallel(true)
+	title_tween.tween_property(finish_label, "scale", Vector2.ONE, 0.32).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	title_tween.tween_property(finish_label, "modulate:a", 1.0, 0.08)
+	var misses := PackedStringArray()
+	if not awards.time and attempt.elapsed - attempt.time_limit <= 1.0:
+		misses.append("TIEMPO +%.2f s" % (attempt.elapsed - attempt.time_limit))
+	if not awards.brake and closest_brake_gap > 0.0 and closest_brake_gap <= 0.75:
+		misses.append("FRENADA a %.1f celdas de la zona" % closest_brake_gap)
+	if not awards.speed:
+		var speed_gap := absf(attempt.finish_speed - attempt.target_speed) - attempt.speed_tolerance
+		if speed_gap <= 0.5:
+			misses.append("VELOCIDAD a %.2f celdas/s del objetivo" % speed_gap)
+	near_miss_label.text = "CASI · " + "  ·  ".join(misses) if not misses.is_empty() else ""
+	near_miss_label.visible = not misses.is_empty()
+	near_miss_label.modulate.a = 0.0
+	if near_miss_label.visible:
+		create_tween().tween_property(near_miss_label, "modulate:a", 1.0, 0.25)
 	vector_panel.scale = Vector2(0.96, 1.04)
 	create_tween().tween_property(vector_panel, "scale", Vector2.ONE, UITheme.BOUNCE_DURATION).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	ShakeService.shake(0.08, 0.12)
+	ShakeService.shake(0.10, 0.12)
+	var this_finish := fall_generation
+	Engine.time_scale = 0.14
+	get_tree().create_timer(0.08, true, false, true).timeout.connect(func() -> void:
+		if this_finish == fall_generation:
+			Engine.time_scale = 1.0
+	)
+
+func _spawn_confetti(point: Vector2) -> void:
+	var colors := [UITheme.GOLD, UITheme.CYAN, UITheme.MAGENTA]
+	for color in colors:
+		var particles := CPUParticles3D.new()
+		particles.amount = 10
+		particles.lifetime = 0.7
+		particles.one_shot = true
+		particles.explosiveness = 1.0
+		particles.direction = Vector3.UP
+		particles.spread = 75.0
+		particles.initial_velocity_min = 1.2
+		particles.initial_velocity_max = 2.5
+		particles.gravity = Vector3(0.0, -4.0, 0.0)
+		particles.position = Vector3(point.x, 0.15, point.y)
+		var square := BoxMesh.new()
+		square.size = Vector3(0.045, 0.018, 0.09)
+		var material := StandardMaterial3D.new()
+		material.albedo_color = color
+		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		square.material = material
+		particles.mesh = square
+		add_child(particles)
+		particles.emitting = true
+		get_tree().create_timer(1.0, true, false, true).timeout.connect(particles.queue_free)
 
 func _archive_attempt() -> void:
 	if attempt != null and attempt.positions.size() > 1:
