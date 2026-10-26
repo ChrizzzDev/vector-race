@@ -4,6 +4,7 @@ extends Node3D
 signal telemetry_updated(state: CarPhysics)
 signal physics_advanced(state: CarPhysics, braking: bool)
 signal smoke_requested(origin: Vector3, intensity: float, handbrake: bool)
+signal surface_entered(zone: SurfaceZoneData)
 
 var physics := CarPhysics.new()
 var active := false
@@ -19,6 +20,10 @@ var brake_lights: StandardMaterial3D
 var body_anchor: Node3D
 var fall_meshes: Array[MeshInstance3D] = []
 var using_imported_model := false
+var surface_query: Callable
+var last_surface: SurfaceZoneData
+var active_pad: SurfaceZoneData
+var pad_remaining := 0.0
 
 func _ready() -> void:
 	visual_root = Node3D.new()
@@ -248,6 +253,9 @@ func begin(points: PackedVector2Array) -> void:
 		return
 	var direction := (points[1] - points[0]).normalized()
 	physics.reset(points[0], atan2(direction.x, -direction.y))
+	last_surface = null
+	active_pad = null
+	pad_remaining = 0.0
 	if fall_tween != null and fall_tween.is_running():
 		fall_tween.kill()
 	visual_root.position = Vector3.ZERO
@@ -297,6 +305,7 @@ func end_drive() -> void:
 func _physics_process(delta: float) -> void:
 	if not active:
 		return
+	_update_surface_effect(delta)
 	var throttle := Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)
 	var brake := Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN)
 	var steering := float(int(Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT)) - int(Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)))
@@ -307,6 +316,44 @@ func _physics_process(delta: float) -> void:
 	_update_skid_feedback()
 	telemetry_updated.emit(physics)
 	physics_advanced.emit(physics, physics.is_braking)
+
+func _update_surface_effect(delta: float) -> void:
+	var surface: SurfaceZoneData = surface_query.call(physics.position) as SurfaceZoneData if surface_query.is_valid() else null
+	if surface != last_surface and surface != null:
+		if surface.kind == SurfaceZoneData.Kind.BOOST:
+			active_pad = surface
+			pad_remaining = surface.pad_duration
+		surface_entered.emit(surface)
+	last_surface = surface
+	var pad_acceleration := Vector2.ZERO
+	if active_pad != null and pad_remaining > 0.0:
+		pad_acceleration = active_pad.direction() * active_pad.pad_acceleration
+		pad_remaining = maxf(pad_remaining - delta, 0.0)
+	elif pad_remaining <= 0.0:
+		active_pad = null
+	var lateral_factor := 1.0
+	var brake_factor := 1.0
+	var sand_deceleration := 0.0
+	var name := "Ninguna"
+	if surface != null:
+		match surface.kind:
+			SurfaceZoneData.Kind.BOOST: name = "Pad de impulso"
+			SurfaceZoneData.Kind.OIL:
+				name = "Aceite/hielo"
+				lateral_factor = surface.lateral_friction_factor
+				brake_factor = surface.brake_friction_factor
+			SurfaceZoneData.Kind.SAND:
+				name = "Arena"
+				sand_deceleration = surface.sand_deceleration
+	if pad_acceleration != Vector2.ZERO and surface != active_pad:
+		name = "Pad de impulso (activo)" if surface == null else name + " + pad"
+	physics.set_surface_effect(lateral_factor, brake_factor, sand_deceleration, pad_acceleration, name)
+
+func surface_squash() -> void:
+	if visual_root == null:
+		return
+	visual_root.scale = Vector3(1.12, 0.78, 1.12)
+	create_tween().tween_property(visual_root, "scale", Vector3.ONE, 0.20).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 func _update_visuals(delta: float, steering: float, throttle: bool) -> void:
 	var forward := Vector2(sin(physics.heading), -cos(physics.heading))

@@ -28,6 +28,11 @@ var handbrake_skid := false
 var is_braking := false
 var reverse_pause_remaining := 0.0
 var reverse_engaged := false
+var surface_lateral_factor := 1.0
+var surface_brake_factor := 1.0
+var surface_sand_deceleration := 0.0
+var surface_pad_acceleration := Vector2.ZERO
+var surface_name := "Ninguna"
 
 func reset(start_position: Vector2, start_heading: float) -> void:
 	position = start_position
@@ -41,6 +46,17 @@ func reset(start_position: Vector2, start_heading: float) -> void:
 	is_braking = false
 	reverse_pause_remaining = 0.0
 	reverse_engaged = false
+	set_surface_effect(1.0, 1.0, 0.0, Vector2.ZERO, "Ninguna")
+
+func set_surface_effect(lateral_factor: float, brake_factor: float, sand_deceleration: float, pad_acceleration: Vector2, name: String) -> void:
+	surface_lateral_factor = clampf(lateral_factor, 0.0, 1.0)
+	surface_brake_factor = clampf(brake_factor, 0.0, 1.0)
+	surface_sand_deceleration = maxf(sand_deceleration, 0.0)
+	surface_pad_acceleration = pad_acceleration
+	surface_name = name
+
+func effective_brake_deceleration() -> float:
+	return minf(BRAKE_DECEL * surface_brake_factor, TIRE_GRIP * surface_lateral_factor) + surface_sand_deceleration
 
 func step(dt: float, throttle: float, brake: bool, steering: float, drifting: bool) -> void:
 	if dt <= 0.0:
@@ -82,7 +98,7 @@ func step(dt: float, throttle: float, brake: bool, steering: float, drifting: bo
 	var longitudinal := Vector2.ZERO
 	is_braking = brake and not reverse_engaged and speed > 0.0
 	if is_braking:
-		longitudinal = -velocity / speed * BRAKE_DECEL
+		longitudinal = -velocity / speed * BRAKE_DECEL * surface_brake_factor
 	elif brake and reverse_engaged:
 		var remaining_reverse_speed := maxf(REVERSE_MAX_SPEED + velocity.dot(forward), 0.0)
 		longitudinal = -forward * minf(REVERSE_ACCEL, remaining_reverse_speed / dt)
@@ -93,15 +109,20 @@ func step(dt: float, throttle: float, brake: bool, steering: float, drifting: bo
 		longitudinal = -velocity / speed * minf(COAST_DECEL + AIR_DRAG * speed * speed, speed / dt)
 
 	# Círculo de fricción: motor/freno y agarre lateral comparten un límite.
-	var lateral_limit := sqrt(maxf(TIRE_GRIP * TIRE_GRIP - longitudinal.length_squared(), 0.0))
+	var grip_limit := TIRE_GRIP * surface_lateral_factor
+	var lateral_limit := sqrt(maxf(grip_limit * grip_limit - longitudinal.length_squared(), 0.0))
 	if drifting:
 		lateral_limit *= HANDBRAKE_SIDE_FACTOR
 	var requested_lateral := -lateral_speed * SIDE_RESPONSE
 	var lateral_accel := clampf(requested_lateral, -lateral_limit, lateral_limit)
 	lateral_accel = clampf(lateral_accel, -absf(lateral_speed) / dt, absf(lateral_speed) / dt)
 	acceleration = longitudinal + right * lateral_accel
-	if acceleration.length() > TIRE_GRIP:
-		acceleration = acceleration.normalized() * TIRE_GRIP
+	if acceleration.length() > grip_limit:
+		acceleration = acceleration.normalized() * grip_limit
+	# La arena frena en sentido contrario a v; el pad añade su vector propio.
+	if speed > 0.0 and surface_sand_deceleration > 0.0:
+		acceleration -= velocity / speed * minf(surface_sand_deceleration, speed / dt)
+	acceleration += surface_pad_acceleration
 
 	# El derrape aparece por exceso de fuerza lateral o al pulsar Espacio.
 	handbrake_skid = drifting and speed > 1.0
@@ -114,7 +135,7 @@ func step(dt: float, throttle: float, brake: bool, steering: float, drifting: bo
 
 	# Cada tick usa p = p0 + v0·dt + ½a·dt² y v = v0 + a·dt.
 	var moving_time := dt
-	if is_braking and (velocity + acceleration * dt).dot(velocity) <= 0.0:
+	if speed > 0.0 and (is_braking or surface_sand_deceleration > 0.0) and acceleration.dot(velocity) < 0.0 and (velocity + acceleration * dt).dot(velocity) <= 0.0:
 		var deceleration_along_velocity := maxf(-acceleration.dot(velocity / speed), 0.001)
 		moving_time = minf(dt, speed / deceleration_along_velocity)
 	position += velocity * moving_time + 0.5 * acceleration * moving_time * moving_time
@@ -127,4 +148,4 @@ func step(dt: float, throttle: float, brake: bool, steering: float, drifting: bo
 
 func stopping_distance() -> float:
 	# Exacta en recta; en curva también interviene el agarre lateral.
-	return velocity.length_squared() / (2.0 * BRAKE_DECEL)
+	return velocity.length_squared() / (2.0 * maxf(effective_brake_deceleration(), 0.001))

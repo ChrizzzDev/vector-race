@@ -31,6 +31,8 @@ var vector_arrows: WorldVectorArrows
 var planning_challenge: PlanningChallenge
 var attempt: RaceAttempt
 var race_checkpoints: Array[Dictionary] = []
+var race_surfaces: Array[Dictionary] = []
+var pad_combo := 0
 var next_checkpoint_index := 0
 var best_splits := {}
 var green_checkpoint_combo := 0
@@ -310,6 +312,7 @@ func _build_ui() -> void:
 	race_car.telemetry_updated.connect(hud_gauges.show_state)
 	race_car.telemetry_updated.connect(vector_arrows.show_state)
 	race_car.physics_advanced.connect(_on_car_advanced)
+	race_car.surface_entered.connect(_on_surface_entered)
 	planning_panel = PlanningPanel.new()
 	planning_panel.theme = ui_theme
 	layer.add_child(planning_panel)
@@ -1170,6 +1173,12 @@ func _start_drive(source: Control = null) -> void:
 	_transition_panels(source if source != null else editor_panel, vector_panel)
 	ghost.visible = false
 	race_checkpoints = result.checkpoints
+	race_surfaces.clear()
+	for zone in track.surface_zones:
+		var host := _piece_at_cell(zone.cell)
+		if host != null:
+			race_surfaces.append({"data": zone, "point": zone.anchor(host)})
+	race_car.surface_query = Callable(self, "_surface_at_position")
 	_load_best_splits()
 	_begin_attempt(result.points)
 
@@ -1177,6 +1186,7 @@ func _begin_attempt(points: PackedVector2Array) -> void:
 	closest_brake_gap = INF
 	next_checkpoint_index = 0
 	green_checkpoint_combo = 0
+	pad_combo = 0
 	last_brake_shake_msec = 0
 	finish_label.visible = false
 	near_miss_label.visible = false
@@ -1189,6 +1199,66 @@ func _begin_attempt(points: PackedVector2Array) -> void:
 	ghost_car.replay(previous_positions, previous_headings)
 	vector_panel.set_practice(practice_mode)
 	vector_panel.show_attempt(attempt)
+
+func _surface_at_position(point: Vector2) -> SurfaceZoneData:
+	var nearest: SurfaceZoneData
+	var nearest_distance := INF
+	for entry in race_surfaces:
+		var data: SurfaceZoneData = entry.data
+		var distance := point.distance_squared_to(entry.point)
+		if distance <= data.radius * data.radius and distance < nearest_distance:
+			nearest = data
+			nearest_distance = distance
+	return nearest
+
+func _on_surface_entered(zone: SurfaceZoneData) -> void:
+	if not race_mode or falling:
+		return
+	var point := race_car.physics.position
+	match zone.kind:
+		SurfaceZoneData.Kind.BOOST:
+			pad_combo += 1
+			race_car.surface_squash()
+			_spawn_surface_particles(point, zone.direction(), UITheme.CYAN, 18)
+			ShakeService.shake(0.045, 0.09)
+			audio.pitch_scale = 0.92 + float(pad_combo) * 0.14
+			audio.play()
+		SurfaceZoneData.Kind.OIL:
+			pad_combo = 0
+			_spawn_wheel_surface_particles(UITheme.MAGENTA, 8)
+		SurfaceZoneData.Kind.SAND:
+			pad_combo = 0
+			_spawn_wheel_surface_particles(UITheme.GOLD, 10)
+
+func _spawn_wheel_surface_particles(color: Color, count_per_wheel: int) -> void:
+	var trail_direction := -race_car.physics.velocity.normalized()
+	for side in [-1.0, 1.0]:
+		var wheel_position := race_car.to_global(Vector3(side * 0.17, 0.10, 0.20))
+		_spawn_surface_particles(Vector2(wheel_position.x, wheel_position.z), trail_direction, color, count_per_wheel)
+
+func _spawn_surface_particles(point: Vector2, planar_direction: Vector2, color: Color, count: int) -> void:
+	var particles := CPUParticles3D.new()
+	particles.amount = count
+	particles.lifetime = 0.42
+	particles.one_shot = true
+	particles.explosiveness = 1.0
+	particles.local_coords = false
+	particles.direction = Vector3(planar_direction.x, 0.4, planar_direction.y).normalized()
+	particles.spread = 30.0
+	particles.initial_velocity_min = 0.5
+	particles.initial_velocity_max = 1.6
+	particles.gravity = Vector3(0.0, -1.0, 0.0)
+	particles.position = Vector3(point.x, 0.12, point.y)
+	var square := BoxMesh.new()
+	square.size = Vector3(0.045, 0.025, 0.045)
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.albedo_color = color
+	square.material = material
+	particles.mesh = square
+	add_child(particles)
+	particles.emitting = true
+	get_tree().create_timer(0.7, true, false, true).timeout.connect(particles.queue_free)
 
 func _on_car_advanced(state: CarPhysics, braking: bool) -> void:
 	if not race_mode or attempt == null or falling:
@@ -1427,6 +1497,8 @@ func _forget_ghost() -> void:
 	best_progress = 0.0
 
 func _exit_drive() -> void:
+	race_car.surface_query = Callable()
+	race_surfaces.clear()
 	r_held = false
 	practice_mode = false
 	last_checkpoint_snapshot.clear()
