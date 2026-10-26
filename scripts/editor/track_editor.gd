@@ -10,6 +10,7 @@ var selected_rotation := 0
 var hovered_cell := Vector2i(-1, -1)
 var ghost: TrackPieceView
 var pieces_root: Node3D
+var debug_overlay: TrackDebugOverlay
 var decorations: TrackDecorationView
 var backdrop: MountainBackdrop
 var car: PreviewCar
@@ -105,6 +106,9 @@ func _build_world() -> void:
 
 	pieces_root = Node3D.new()
 	add_child(pieces_root)
+	debug_overlay = TrackDebugOverlay.new()
+	debug_overlay.visible = false
+	add_child(debug_overlay)
 	decorations = TrackDecorationView.new()
 	add_child(decorations)
 	zone_view = BrakeZoneView.new()
@@ -461,6 +465,10 @@ func _track_camera_size() -> float:
 	return clampf(maxf(max_y - min_y + 2.5, (max_x - min_x + 2.5) / aspect), 5.5, 14.0)
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and event.keycode == KEY_F3 and not event.echo:
+		debug_overlay.visible = not debug_overlay.visible
+		get_viewport().set_input_as_handled()
+		return
 	if planning_mode:
 		if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
 			_cancel_planning()
@@ -548,6 +556,7 @@ func _place_piece(cell: Vector2i) -> void:
 			_invalid_action("Esa celda ya está ocupada.")
 			return
 	track.pieces.append(candidate)
+	debug_overlay.rebuild(track)
 	decorations.rebuild(track)
 	_forget_ghost()
 	var view := TrackPieceView.new()
@@ -568,6 +577,7 @@ func _erase_piece(cell: Vector2i) -> void:
 		var piece := track.pieces[i]
 		if cell.x >= piece.cell.x and cell.y >= piece.cell.y and cell.x < piece.cell.x + piece.footprint() and cell.y < piece.cell.y + piece.footprint():
 			track.pieces.remove_at(i)
+			debug_overlay.rebuild(track)
 			decorations.rebuild(track)
 			_forget_ghost()
 			var old_view := pieces_root.get_child(i)
@@ -605,6 +615,7 @@ func _refresh_views() -> void:
 		var view := TrackPieceView.new()
 		pieces_root.add_child(view)
 		view.setup(piece)
+	debug_overlay.rebuild(track)
 	decorations.rebuild(track)
 	car.visible = false
 	_show_validation()
