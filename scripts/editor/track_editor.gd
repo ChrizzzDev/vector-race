@@ -10,6 +10,7 @@ var selected_rotation := 0
 var hovered_cell := Vector2i(-1, -1)
 var ghost: TrackPieceView
 var pieces_root: Node3D
+var decorations: TrackDecorationView
 var backdrop: MountainBackdrop
 var car: PreviewCar
 var race_car: VectorCar
@@ -104,6 +105,8 @@ func _build_world() -> void:
 
 	pieces_root = Node3D.new()
 	add_child(pieces_root)
+	decorations = TrackDecorationView.new()
+	add_child(decorations)
 	zone_view = BrakeZoneView.new()
 	add_child(zone_view)
 	planning_markers = PlanningMarkers.new()
@@ -545,6 +548,7 @@ func _place_piece(cell: Vector2i) -> void:
 			_invalid_action("Esa celda ya está ocupada.")
 			return
 	track.pieces.append(candidate)
+	decorations.rebuild(track)
 	_forget_ghost()
 	var view := TrackPieceView.new()
 	pieces_root.add_child(view)
@@ -564,6 +568,7 @@ func _erase_piece(cell: Vector2i) -> void:
 		var piece := track.pieces[i]
 		if cell.x >= piece.cell.x and cell.y >= piece.cell.y and cell.x < piece.cell.x + piece.footprint() and cell.y < piece.cell.y + piece.footprint():
 			track.pieces.remove_at(i)
+			decorations.rebuild(track)
 			_forget_ghost()
 			var old_view := pieces_root.get_child(i)
 			pieces_root.remove_child(old_view)
@@ -600,6 +605,7 @@ func _refresh_views() -> void:
 		var view := TrackPieceView.new()
 		pieces_root.add_child(view)
 		view.setup(piece)
+	decorations.rebuild(track)
 	car.visible = false
 	_show_validation()
 
