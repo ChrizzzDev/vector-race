@@ -126,11 +126,13 @@ func show_checkpoint_split(value: String, better: bool) -> void:
 func show_state(state: CarPhysics) -> void:
 	var slip_text := "Espacio" if state.handbrake_skid else "agarre insuficiente" if state.is_skidding else "con agarre"
 	var drive_text := "pausa antes de reversa" if state.reverse_pause_remaining > 0.0 else "reversa" if state.reverse_engaged else "frenando" if state.is_braking else "avance"
-	telemetry.text = "p = (%.2f, %.2f) celdas\nv = (%.2f, %.2f) celdas/s\n|v| = %.2f celdas/s\na = (%.2f, %.2f) celdas/s²\n|a| = %.2f celdas/s²\nEstado: %s · %s\nDistancia de frenado ≈ %.2f celdas" % [
+	var stopping_distance := state.stopping_distance()
+	var stopping_text := "∞ (el pad supera el freno)" if is_inf(stopping_distance) else "%.2f celdas" % stopping_distance
+	telemetry.text = "p = (%.2f, %.2f) celdas\nv = (%.2f, %.2f) celdas/s\n|v| = %.2f celdas/s\na = (%.2f, %.2f) celdas/s²\n|a| = %.2f celdas/s²\nEstado: %s · %s\nDistancia de frenado ≈ %s" % [
 		state.position.x, state.position.y,
 		state.velocity.x, state.velocity.y, state.velocity.length(),
 		state.acceleration.x, state.acceleration.y, state.acceleration.length(),
-		drive_text, slip_text, state.stopping_distance()
+		drive_text, slip_text, stopping_text
 	]
 	telemetry.text += "\nZona: %s\na_pad = (%.2f, %.2f) celdas/s²\na_arena = (%.2f, %.2f) celdas/s²\nAgarre lateral ×%.2f · freno ×%.2f" % [
 		state.surface_name,

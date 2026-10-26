@@ -150,5 +150,11 @@ func step(dt: float, throttle: float, brake: bool, steering: float, drifting: bo
 			reverse_engaged = false
 
 func stopping_distance() -> float:
-	# Exacta en recta; en curva también interviene el agarre lateral.
-	return velocity.length_squared() / (2.0 * maxf(effective_brake_deceleration(), 0.001))
+	# Estimación en recta: freno de la superficie, arena y proyección del pad sobre v.
+	var speed := velocity.length()
+	if speed < 0.001:
+		return 0.0
+	var deceleration := effective_brake_deceleration() - surface_pad_acceleration.dot(velocity / speed)
+	if deceleration <= 0.0:
+		return INF
+	return speed * speed / (2.0 * deceleration)
