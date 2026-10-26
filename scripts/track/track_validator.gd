@@ -1,11 +1,14 @@
 class_name TrackValidator
 extends RefCounted
 
-const WIDTH := 12
-const HEIGHT := 9
+const WIDTH := TrackData.BASE_WIDTH
+const HEIGHT := TrackData.BASE_HEIGHT
 const EPSILON := 0.001
 
 static func validate(track: TrackData) -> Dictionary:
+	if track.grid_width < WIDTH or track.grid_height < HEIGHT or track.grid_width > TrackData.MAX_WIDTH or track.grid_height > TrackData.MAX_HEIGHT:
+		return _failure("La cuadrícula supera el límite de 24 × 18 celdas.")
+	var grid_end := track.grid_origin + Vector2i(track.grid_width, track.grid_height)
 	var occupied := {}
 	var start_index := -1
 	var finish_index := -1
@@ -22,7 +25,7 @@ static func validate(track: TrackData) -> Dictionary:
 		for dx in range(piece.footprint()):
 			for dy in range(piece.footprint()):
 				var cell := piece.cell + Vector2i(dx, dy)
-				if cell.x < 0 or cell.y < 0 or cell.x >= WIDTH or cell.y >= HEIGHT:
+				if cell.x < track.grid_origin.x or cell.y < track.grid_origin.y or cell.x >= grid_end.x or cell.y >= grid_end.y:
 					return _failure("Hay una pieza fuera de la cuadrícula.")
 				if occupied.has(cell):
 					return _failure("Hay piezas superpuestas.")

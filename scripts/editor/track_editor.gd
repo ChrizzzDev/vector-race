@@ -86,9 +86,9 @@ func _build_world() -> void:
 	add_child(backdrop)
 	var ground := MeshInstance3D.new()
 	var ground_mesh := PlaneMesh.new()
-	ground_mesh.size = Vector2(TrackValidator.WIDTH, TrackValidator.HEIGHT)
+	ground_mesh.size = Vector2(track.grid_width, track.grid_height)
 	ground.mesh = ground_mesh
-	ground.position = Vector3(TrackValidator.WIDTH * 0.5, -0.025, TrackValidator.HEIGHT * 0.5)
+	ground.position = Vector3(track.grid_origin.x + track.grid_width * 0.5, -0.025, track.grid_origin.y + track.grid_height * 0.5)
 	var ground_material := StandardMaterial3D.new()
 	ground_material.albedo_color = Color("1d2635")
 	ground.material_override = ground_material
@@ -96,9 +96,9 @@ func _build_world() -> void:
 	editor_ground = ground
 	var platform := MeshInstance3D.new()
 	var platform_mesh := BoxMesh.new()
-	platform_mesh.size = Vector3(TrackValidator.WIDTH, 0.42, TrackValidator.HEIGHT)
+	platform_mesh.size = Vector3(track.grid_width, 0.42, track.grid_height)
 	platform.mesh = platform_mesh
-	platform.position = Vector3(TrackValidator.WIDTH * 0.5, -0.24, TrackValidator.HEIGHT * 0.5)
+	platform.position = Vector3(track.grid_origin.x + track.grid_width * 0.5, -0.24, track.grid_origin.y + track.grid_height * 0.5)
 	var platform_material := StandardMaterial3D.new()
 	platform_material.albedo_color = Color("111d31")
 	platform.material_override = platform_material
@@ -107,14 +107,6 @@ func _build_world() -> void:
 
 	var grid := MeshInstance3D.new()
 	var lines := ImmediateMesh.new()
-	lines.surface_begin(Mesh.PRIMITIVE_LINES)
-	for x in range(TrackValidator.WIDTH + 1):
-		lines.surface_add_vertex(Vector3(x, 0.005, 0))
-		lines.surface_add_vertex(Vector3(x, 0.005, TrackValidator.HEIGHT))
-	for y in range(TrackValidator.HEIGHT + 1):
-		lines.surface_add_vertex(Vector3(0, 0.005, y))
-		lines.surface_add_vertex(Vector3(TrackValidator.WIDTH, 0.005, y))
-	lines.surface_end()
 	grid.mesh = lines
 	var grid_material := StandardMaterial3D.new()
 	grid_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -122,6 +114,7 @@ func _build_world() -> void:
 	grid.material_override = grid_material
 	add_child(grid)
 	editor_grid = grid
+	_resize_grid_view()
 
 	pieces_root = Node3D.new()
 	add_child(pieces_root)
@@ -164,6 +157,26 @@ func _build_world() -> void:
 	light.shadow_enabled = true
 	light.light_angular_distance = 2.0
 	add_child(light)
+
+func _resize_grid_view() -> void:
+	var width := track.grid_width
+	var height := track.grid_height
+	var origin := track.grid_origin
+	(editor_ground.mesh as PlaneMesh).size = Vector2(width, height)
+	editor_ground.position = Vector3(origin.x + width * 0.5, -0.025, origin.y + height * 0.5)
+	(editor_platform.mesh as BoxMesh).size = Vector3(width, 0.42, height)
+	editor_platform.position = Vector3(origin.x + width * 0.5, -0.24, origin.y + height * 0.5)
+	var lines := editor_grid.mesh as ImmediateMesh
+	lines.clear_surfaces()
+	lines.surface_begin(Mesh.PRIMITIVE_LINES)
+	for x in range(origin.x, origin.x + width + 1):
+		lines.surface_add_vertex(Vector3(x, 0.005, origin.y))
+		lines.surface_add_vertex(Vector3(x, 0.005, origin.y + height))
+	for y in range(origin.y, origin.y + height + 1):
+		lines.surface_add_vertex(Vector3(origin.x, 0.005, y))
+		lines.surface_add_vertex(Vector3(origin.x + width, 0.005, y))
+	lines.surface_end()
+	backdrop.set_platform_size(origin, width, height)
 
 func _build_ui() -> void:
 	var layer := CanvasLayer.new()
@@ -560,7 +573,7 @@ func _process(delta: float) -> void:
 		_update_ghost()
 
 func _update_camera(delta: float) -> void:
-	var focus := Vector3(6.0, 0.0, 4.5)
+	var focus := Vector3(track.grid_origin.x + track.grid_width * 0.5, 0.0, track.grid_origin.y + track.grid_height * 0.5)
 	var desired_size := _editor_camera_size()
 	if race_mode:
 		focus = Vector3(race_car.physics.position.x, 0.0, race_car.physics.position.y)
@@ -587,8 +600,8 @@ func _editor_camera_size() -> float:
 	var free_height := maxf(viewport_size.y - 244.0, 240.0)
 	var right := camera.global_transform.basis.x
 	var up := camera.global_transform.basis.y
-	var projected_width := absf(right.x) * TrackValidator.WIDTH + absf(right.z) * TrackValidator.HEIGHT
-	var projected_height := absf(up.x) * TrackValidator.WIDTH + absf(up.z) * TrackValidator.HEIGHT
+	var projected_width := absf(right.x) * track.grid_width + absf(right.z) * track.grid_height
+	var projected_height := absf(up.x) * track.grid_width + absf(up.z) * track.grid_height
 	return maxf((projected_width + 1.2) * viewport_size.y / free_width, (projected_height + 1.2) * viewport_size.y / free_height)
 
 func _track_camera_size() -> float:
@@ -697,7 +710,7 @@ func _ground_point_at(screen_position: Vector2) -> Vector3:
 	return hit if hit != null else Vector3.ZERO
 
 func _inside(cell: Vector2i) -> bool:
-	return cell.x >= 0 and cell.y >= 0 and cell.x < TrackValidator.WIDTH and cell.y < TrackValidator.HEIGHT
+	return cell.x >= track.grid_origin.x and cell.y >= track.grid_origin.y and cell.x < track.grid_origin.x + track.grid_width and cell.y < track.grid_origin.y + track.grid_height
 
 func _update_ghost() -> void:
 	for child in ghost.get_children():
@@ -706,10 +719,10 @@ func _update_ghost() -> void:
 	if selected_kind == -1:
 		ghost.visible = false
 		return
-	var footprint := 2 if selected_kind == TrackPieceData.Kind.WIDE_CORNER else 1
-	ghost.visible = _inside(hovered_cell) and hovered_cell.x + footprint <= TrackValidator.WIDTH and hovered_cell.y + footprint <= TrackValidator.HEIGHT
+	var candidate := TrackPieceData.new(selected_kind, hovered_cell, selected_rotation)
+	ghost.visible = _inside(hovered_cell) and track.can_fit_piece(candidate)
 	if ghost.visible:
-		ghost.setup(TrackPieceData.new(selected_kind, hovered_cell, selected_rotation), true)
+		ghost.setup(candidate, true)
 
 func _on_piece_selected(index: int) -> void:
 	selected_kind = -1 if index == 5 else index
@@ -722,8 +735,8 @@ func _rotate_piece() -> void:
 
 func _place_piece(cell: Vector2i) -> void:
 	var candidate := TrackPieceData.new(selected_kind, cell, selected_rotation)
-	if cell.x + candidate.footprint() > TrackValidator.WIDTH or cell.y + candidate.footprint() > TrackValidator.HEIGHT:
-		_invalid_action("La pieza no cabe en la cuadrícula.")
+	if not _inside(cell) or not track.can_fit_piece(candidate):
+		_invalid_action("La pieza supera el límite de 24 × 18 celdas.")
 		return
 	for piece in track.pieces:
 		if selected_kind == TrackPieceData.Kind.START and piece.kind == TrackPieceData.Kind.START:
@@ -735,7 +748,12 @@ func _place_piece(cell: Vector2i) -> void:
 		if _overlaps(candidate, piece):
 			_invalid_action("Esa celda ya está ocupada.")
 			return
+	var old_origin := track.grid_origin
+	var old_size := Vector2i(track.grid_width, track.grid_height)
+	track.expand_for_piece(candidate)
 	track.pieces.append(candidate)
+	if old_origin != track.grid_origin or old_size != Vector2i(track.grid_width, track.grid_height):
+		_resize_grid_view()
 	debug_overlay.rebuild(track)
 	decorations.rebuild(track)
 	_forget_ghost()
@@ -788,6 +806,7 @@ func _spawn_particles(point: Vector2) -> void:
 	get_tree().create_timer(0.5).timeout.connect(particles.queue_free)
 
 func _refresh_views() -> void:
+	_resize_grid_view()
 	for child in pieces_root.get_children():
 		pieces_root.remove_child(child)
 		child.queue_free()

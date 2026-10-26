@@ -70,7 +70,7 @@ func _support_cells(track: TrackData, limits: TrackRoadLimits, point: Vector2, t
 	for along in [-1.0, 0.0, 1.0]:
 		for across in [-1.0, 0.0, 1.0]:
 			var sample: Vector2 = point + tangent * half_length * float(along) + normal * half_depth * float(across)
-			if sample.x < 0.1 or sample.y < 0.1 or sample.x > TrackValidator.WIDTH - 0.1 or sample.y > TrackValidator.HEIGHT - 0.1:
+			if sample.x < track.grid_origin.x + 0.1 or sample.y < track.grid_origin.y + 0.1 or sample.x > track.grid_origin.x + track.grid_width - 0.1 or sample.y > track.grid_origin.y + track.grid_height - 0.1:
 				return []
 			if limits.distance_to_road(sample) < TrackPieceData.ROAD_HALF_WIDTH + 0.16:
 				return []

@@ -10,6 +10,17 @@ var detail_noise := FastNoiseLite.new()
 var cloud_root: Node3D
 var cloud_phase := 0.0
 var triangle_count := GRID * GRID * 2
+var platform_origin := Vector2i.ZERO
+var platform_width := TrackData.BASE_WIDTH
+var platform_height := TrackData.BASE_HEIGHT
+
+func set_platform_size(origin: Vector2i, width: int, height: int) -> void:
+	if platform_origin == origin and platform_width == width and platform_height == height:
+		return
+	platform_origin = origin
+	platform_width = width
+	platform_height = height
+	_build_terrain()
 
 func _ready() -> void:
 	noise.seed = 1701
@@ -66,21 +77,23 @@ func _build_terrain() -> void:
 	arrays[Mesh.ARRAY_COLOR] = colors
 	var terrain_mesh := ArrayMesh.new()
 	terrain_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	var terrain := MeshInstance3D.new()
-	terrain.name = "Montañas"
+	var terrain := get_node_or_null("Montañas") as MeshInstance3D
+	if terrain == null:
+		terrain = MeshInstance3D.new()
+		terrain.name = "Montañas"
+		add_child(terrain)
 	terrain.mesh = terrain_mesh
 	var material := StandardMaterial3D.new()
 	material.vertex_color_use_as_albedo = true
 	material.roughness = 1.0
 	material.metallic = 0.0
 	terrain.material_override = material
-	add_child(terrain)
 
 func _height_at(x: float, z: float) -> float:
 	var broad := noise.get_noise_2d(x, z)
 	var detail := detail_noise.get_noise_2d(x, z)
-	var dx := maxf(0.0, maxf(-x, x - TrackValidator.WIDTH))
-	var dz := maxf(0.0, maxf(-z, z - TrackValidator.HEIGHT))
+	var dx := maxf(0.0, maxf(float(platform_origin.x) - x, x - float(platform_origin.x + platform_width)))
+	var dz := maxf(0.0, maxf(float(platform_origin.y) - z, z - float(platform_origin.y + platform_height)))
 	var distance := Vector2(dx, dz).length()
 	# Una cordillera anular rodea los cuatro bordes sin sobresalir de la plataforma.
 	var ridge := exp(-pow((distance - 9.0) / 13.0, 2.0))

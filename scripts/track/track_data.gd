@@ -1,8 +1,41 @@
 class_name TrackData
 extends Resource
 
+const BASE_WIDTH := 12
+const BASE_HEIGHT := 9
+const MAX_WIDTH := 24
+const MAX_HEIGHT := 18
+
 @export var title: String = "Pista nueva"
 @export var pieces: Array[TrackPieceData] = []
+@export_group("Cuadrícula")
+@export var grid_origin := Vector2i.ZERO
+@export_range(12, 24, 1) var grid_width := BASE_WIDTH
+@export_range(9, 18, 1) var grid_height := BASE_HEIGHT
+
+func can_fit_piece(piece: TrackPieceData) -> bool:
+	var minimum := Vector2i(mini(grid_origin.x, piece.cell.x), mini(grid_origin.y, piece.cell.y))
+	var current_end := grid_origin + Vector2i(grid_width, grid_height)
+	var piece_end := piece.cell + Vector2i.ONE * piece.footprint()
+	var maximum := Vector2i(maxi(current_end.x, piece_end.x), maxi(current_end.y, piece_end.y))
+	return maximum.x - minimum.x <= MAX_WIDTH and maximum.y - minimum.y <= MAX_HEIGHT
+
+func expand_for_piece(piece: TrackPieceData) -> void:
+	var left := mini(grid_origin.x, piece.cell.x)
+	var top := mini(grid_origin.y, piece.cell.y)
+	var right := maxi(grid_origin.x + grid_width, piece.cell.x + piece.footprint())
+	var bottom := maxi(grid_origin.y + grid_height, piece.cell.y + piece.footprint())
+	if piece.cell.x == left and right - left < MAX_WIDTH:
+		left -= 1
+	if piece.cell.y == top and bottom - top < MAX_HEIGHT:
+		top -= 1
+	if piece.cell.x + piece.footprint() == right and right - left < MAX_WIDTH:
+		right += 1
+	if piece.cell.y + piece.footprint() == bottom and bottom - top < MAX_HEIGHT:
+		bottom += 1
+	grid_origin = Vector2i(left, top)
+	grid_width = right - left
+	grid_height = bottom - top
 
 @export_group("Medallas")
 @export_range(1.0, 120.0, 0.1) var medal_time_limit := 6.0
@@ -18,6 +51,9 @@ extends Resource
 func duplicate_track() -> TrackData:
 	var copy := TrackData.new()
 	copy.title = title
+	copy.grid_origin = grid_origin
+	copy.grid_width = grid_width
+	copy.grid_height = grid_height
 	copy.medal_time_limit = medal_time_limit
 	copy.brake_zone_start = brake_zone_start
 	copy.brake_zone_end = brake_zone_end
