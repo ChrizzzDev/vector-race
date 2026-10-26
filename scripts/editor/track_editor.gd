@@ -875,6 +875,9 @@ func _start_drive(source: Control = null) -> void:
 	car.visible = false
 	race_mode = true
 	_set_editor_floor_visible(false)
+	for view in pieces_root.get_children():
+		(view as TrackPieceView).land()
+	decorations.rebuild(track)
 	vector_arrows.visible = true
 	_transition_panels(source if source != null else editor_panel, vector_panel)
 	ghost.visible = false
