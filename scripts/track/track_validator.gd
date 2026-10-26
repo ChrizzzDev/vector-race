@@ -101,6 +101,13 @@ static func validate(track: TrackData) -> Dictionary:
 			return _failure("Los checkpoints no siguen el orden de la ruta en (%d, %d)." % [checkpoint.host_cell.x, checkpoint.host_cell.y], checkpoint.host_cell)
 		last_progress = location.progress
 		ordered_checkpoints.append({"data": checkpoint, "progress": location.progress, "point": location.point})
+	var surface_cells := {}
+	for zone in track.surface_zones:
+		if surface_cells.has(zone.cell):
+			return _failure("Solo puede haber una superficie por celda (%d, %d)." % [zone.cell.x, zone.cell.y], zone.cell)
+		surface_cells[zone.cell] = true
+		if not occupied.has(zone.cell):
+			return _failure("La superficie necesita carretera en (%d, %d)." % [zone.cell.x, zone.cell.y], zone.cell)
 	return {"ok": true, "message": "Circuito conectado de inicio a meta.", "points": route, "checkpoints": ordered_checkpoints}
 
 static func _failure(message: String, cell: Vector2i = Vector2i(-1, -1), size: int = 1, point: Vector2 = Vector2.ZERO) -> Dictionary:

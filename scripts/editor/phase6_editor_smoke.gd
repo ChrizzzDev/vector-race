@@ -7,8 +7,8 @@ func _initialize() -> void:
 	call_deferred("_check", editor)
 
 func _check(editor: Node) -> void:
-	if editor.get("piece_buttons").size() != 7 or editor.get("bottom_bar") == null:
-		_fail("La barra no contiene las siete tarjetas")
+	if editor.get("piece_buttons").size() != 10 or editor.get("bottom_bar") == null:
+		_fail("La barra no contiene las diez tarjetas")
 		return
 	editor.call("_load_track", "res://tracks/primer_tramo.tres")
 	var track := editor.get("track") as TrackData

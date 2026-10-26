@@ -33,7 +33,9 @@ func _draw() -> void:
 	draw_polyline(edge, border, 3.0 if selected_visual else 2.0, true)
 	var font := get_theme_default_font()
 	draw_string(font, Vector2(9, 19), str(hotkey), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, UITheme.GOLD)
-	if piece_kind == -2:
+	if piece_kind <= -3:
+		_draw_surface_icon()
+	elif piece_kind == -2:
 		draw_line(Vector2(36, 70), Vector2(36, 37), UITheme.GOLD, 4, true)
 		draw_line(Vector2(80, 70), Vector2(80, 37), UITheme.GOLD, 4, true)
 		draw_line(Vector2(36, 37), Vector2(80, 37), UITheme.GOLD, 4, true)
@@ -44,6 +46,21 @@ func _draw() -> void:
 	else:
 		_draw_path_icon()
 	draw_string(font, Vector2(8, 89), title, HORIZONTAL_ALIGNMENT_CENTER, int(size.x - 16), 13, UITheme.INK)
+
+func _draw_surface_icon() -> void:
+	var center := Vector2(size.x * 0.5, 51)
+	var color := UITheme.CYAN if piece_kind == -3 else UITheme.MAGENTA if piece_kind == -4 else UITheme.GOLD
+	draw_rect(Rect2(center - Vector2(25, 19), Vector2(50, 38)), color.darkened(0.75), true)
+	if piece_kind == -3:
+		draw_line(center + Vector2(0, 12), center + Vector2(0, -9), color, 5, true)
+		draw_colored_polygon(PackedVector2Array([center + Vector2(0, -17), center + Vector2(-10, -5), center + Vector2(10, -5)]), color)
+	elif piece_kind == -4:
+		draw_circle(center, 14, color)
+		draw_arc(center - Vector2(4, 4), 7, PI, TAU, 16, UITheme.INK, 3, true)
+	else:
+		for x in range(4):
+			for y in range(3):
+				draw_circle(center + Vector2((x - 1.5) * 10, (y - 1) * 10), 2.2, color)
 
 func _draw_path_icon() -> void:
 	var piece := TrackPieceData.new(piece_kind, Vector2i.ZERO)

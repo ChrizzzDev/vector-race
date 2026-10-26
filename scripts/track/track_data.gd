@@ -9,6 +9,7 @@ const MAX_HEIGHT := 18
 @export var title: String = "Pista nueva"
 @export var pieces: Array[TrackPieceData] = []
 @export var checkpoints: Array[CheckpointData] = []
+@export var surface_zones: Array[SurfaceZoneData] = []
 @export_group("Cuadrícula")
 @export var grid_origin := Vector2i.ZERO
 @export_range(12, 24, 1) var grid_width := BASE_WIDTH
@@ -67,4 +68,12 @@ func duplicate_track() -> TrackData:
 		copy.pieces.append(piece_copy)
 	for checkpoint in checkpoints:
 		copy.checkpoints.append(CheckpointData.new(checkpoint.host_cell, checkpoint.bonus_seconds))
+	for zone in surface_zones:
+		var zone_copy := SurfaceZoneData.new(zone.kind, zone.cell, zone.rotation)
+		zone_copy.pad_acceleration = zone.pad_acceleration
+		zone_copy.pad_duration = zone.pad_duration
+		zone_copy.lateral_friction_factor = zone.lateral_friction_factor
+		zone_copy.brake_friction_factor = zone.brake_friction_factor
+		zone_copy.sand_deceleration = zone.sand_deceleration
+		copy.surface_zones.append(zone_copy)
 	return copy

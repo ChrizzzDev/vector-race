@@ -2,7 +2,8 @@ extends Node3D
 
 const SAVE_DIR := "user://tracks"
 const PRESET_DIR := "res://tracks"
-const PIECE_NAMES := ["Recta", "Curva 90°", "Curva amplia", "Salida", "Meta", "Checkpoint", "Borrar"]
+const PIECE_NAMES := ["Recta", "Curva 90°", "Curva amplia", "Salida", "Meta", "Checkpoint", "Borrar", "Impulso", "Aceite", "Arena"]
+const PIECE_BAR_WIDTH := 1120.0
 
 var track := TrackData.new()
 var selected_kind := TrackPieceData.Kind.STRAIGHT
@@ -424,7 +425,7 @@ func _layout_floating_ui() -> void:
 	settings_panel.position = Vector2(viewport_size.x - 230.0, 96.0)
 	editor_actions_home = Vector2(viewport_size.x - 262.0, viewport_size.y - 320.0)
 	editor_actions.position = editor_actions_home
-	bottom_bar_home = Vector2((viewport_size.x - 780.0) * 0.5, viewport_size.y - 144.0)
+	bottom_bar_home = Vector2((viewport_size.x - PIECE_BAR_WIDTH) * 0.5, viewport_size.y - 144.0)
 	hud_home = Vector2(viewport_size.x - 267.0, viewport_size.y - 184.0)
 	if bar_tween == null or not bar_tween.is_running():
 		bottom_bar.position = bottom_bar_home
@@ -434,10 +435,10 @@ func _layout_floating_ui() -> void:
 func _build_piece_bar(layer: CanvasLayer) -> void:
 	bottom_bar = CutPanel.new()
 	bottom_bar.theme = ui_theme
-	bottom_bar.custom_minimum_size = Vector2(780, 128)
-	bottom_bar.size = Vector2(780, 128)
+	bottom_bar.custom_minimum_size = Vector2(PIECE_BAR_WIDTH, 128)
+	bottom_bar.size = Vector2(PIECE_BAR_WIDTH, 128)
 	var viewport_size := get_viewport().get_visible_rect().size
-	bottom_bar_home = Vector2((viewport_size.x - 780.0) * 0.5, viewport_size.y - 144.0)
+	bottom_bar_home = Vector2((viewport_size.x - PIECE_BAR_WIDTH) * 0.5, viewport_size.y - 144.0)
 	bottom_bar.position = bottom_bar_home
 	layer.add_child(bottom_bar)
 	var row := HBoxContainer.new()
@@ -445,12 +446,12 @@ func _build_piece_bar(layer: CanvasLayer) -> void:
 	bottom_bar.add_child(row)
 	for i in range(PIECE_NAMES.size()):
 		var card := PieceCard.new()
-		card.piece_kind = i if i < TrackPieceData.Kind.FINISH + 1 else -2 if i == 5 else -1
-		card.hotkey = 6 if i == 6 else 7 if i == 5 else i + 1
+		card.piece_kind = i if i <= TrackPieceData.Kind.FINISH else -2 if i == 5 else -1 if i == 6 else -(i - 4)
+		card.hotkey = 6 if i == 6 else 7 if i == 5 else 0 if i == 9 else i + 1
 		card.title = PIECE_NAMES[i]
 		card.pressed.connect(_on_piece_selected.bind(i))
 		row.add_child(card)
-		card.custom_minimum_size.x = 102
+		card.custom_minimum_size.x = 103
 		piece_buttons.append(card)
 
 func _animate_piece_bar(show: bool) -> void:
@@ -540,11 +541,12 @@ func _install_button_motion(root: Node) -> void:
 		_install_button_motion(child)
 
 func _update_piece_buttons() -> void:
+	var selected_index := selected_kind if selected_kind >= 0 else 6 if selected_kind == -1 else 5 if selected_kind == -2 else 4 - selected_kind
 	for i in range(piece_buttons.size()):
 		var animation := piece_buttons[i].get_node_or_null("ButtonMotion") as ButtonMotion
 		if animation != null:
-			animation.set_selected(i == selected_kind or i == 5 and selected_kind == -2 or i == 6 and selected_kind == -1)
-		piece_buttons[i].set_selected_visual(i == selected_kind or i == 5 and selected_kind == -2 or i == 6 and selected_kind == -1)
+			animation.set_selected(i == selected_index)
+		piece_buttons[i].set_selected_visual(i == selected_index)
 
 func _build_sound() -> void:
 	audio = AudioStreamPlayer.new()
@@ -706,8 +708,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.keycode == KEY_R:
 			_rotate_piece()
 			get_viewport().set_input_as_handled()
-		elif event.keycode >= KEY_1 and event.keycode <= KEY_7:
+		elif event.keycode >= KEY_1 and event.keycode <= KEY_9:
 			_on_piece_selected(5 if event.keycode == KEY_7 else 6 if event.keycode == KEY_6 else event.keycode - KEY_1)
+			get_viewport().set_input_as_handled()
+		elif event.keycode == KEY_0:
+			_on_piece_selected(9)
 			get_viewport().set_input_as_handled()
 	if event is InputEventMouseButton and event.pressed:
 		var cell := _mouse_cell()
@@ -757,13 +762,16 @@ func _update_ghost() -> void:
 			checkpoint_ghost.setup(host, true)
 			checkpoint_ghost.visible = true
 		return
+	if selected_kind <= -3:
+		ghost.visible = false
+		return
 	var candidate := TrackPieceData.new(selected_kind, hovered_cell, selected_rotation)
 	ghost.visible = _inside(hovered_cell) and track.can_fit_piece(candidate)
 	if ghost.visible:
 		ghost.setup(candidate, true)
 
 func _on_piece_selected(index: int) -> void:
-	selected_kind = -1 if index == 6 else -2 if index == 5 else index
+	selected_kind = -1 if index == 6 else -2 if index == 5 else 4 - index if index >= 7 else index
 	_update_piece_buttons()
 	_update_ghost()
 
@@ -774,6 +782,9 @@ func _rotate_piece() -> void:
 func _place_piece(cell: Vector2i) -> void:
 	if selected_kind == -2:
 		_place_checkpoint(cell)
+		return
+	if selected_kind <= -3:
+		_place_surface(cell)
 		return
 	var candidate := TrackPieceData.new(selected_kind, cell, selected_rotation)
 	if not _inside(cell) or not track.can_fit_piece(candidate):
@@ -839,6 +850,22 @@ func _place_checkpoint(cell: Vector2i) -> void:
 	_show_validation()
 	_update_ghost()
 
+func _place_surface(cell: Vector2i) -> void:
+	if _piece_at_cell(cell) == null:
+		_invalid_action("Coloca la superficie sobre una celda de carretera.")
+		return
+	for zone in track.surface_zones:
+		if zone.cell == cell:
+			_invalid_action("Esta celda ya tiene una superficie. Bórrala primero.")
+			return
+	var kind := SurfaceZoneData.Kind.BOOST if selected_kind == -3 else SurfaceZoneData.Kind.OIL if selected_kind == -4 else SurfaceZoneData.Kind.SAND
+	track.surface_zones.append(SurfaceZoneData.new(kind, cell, selected_rotation))
+	_spawn_particles(Vector2(cell) + Vector2.ONE * 0.5)
+	audio.pitch_scale = randf_range(0.95, 1.15)
+	audio.play()
+	_show_validation()
+	_update_ghost()
+
 func _rebuild_checkpoints() -> void:
 	for child in checkpoints_root.get_children():
 		checkpoints_root.remove_child(child)
@@ -852,6 +879,12 @@ func _rebuild_checkpoints() -> void:
 		view.setup(host)
 
 func _erase_piece(cell: Vector2i) -> void:
+	for index in range(track.surface_zones.size()):
+		if track.surface_zones[index].cell == cell:
+			track.surface_zones.remove_at(index)
+			_show_validation()
+			_update_ghost()
+			return
 	var checkpoint_host := _piece_at_cell(cell)
 	if checkpoint_host != null and _has_checkpoint(checkpoint_host.cell):
 		for i in range(track.checkpoints.size()):
@@ -867,6 +900,10 @@ func _erase_piece(cell: Vector2i) -> void:
 			for checkpoint_index in range(track.checkpoints.size() - 1, -1, -1):
 				if track.checkpoints[checkpoint_index].host_cell == piece.cell:
 					track.checkpoints.remove_at(checkpoint_index)
+			for zone_index in range(track.surface_zones.size() - 1, -1, -1):
+				var zone_cell := track.surface_zones[zone_index].cell
+				if zone_cell.x >= piece.cell.x and zone_cell.y >= piece.cell.y and zone_cell.x < piece.cell.x + piece.footprint() and zone_cell.y < piece.cell.y + piece.footprint():
+					track.surface_zones.remove_at(zone_index)
 			_rebuild_checkpoints()
 			debug_overlay.rebuild(track)
 			decorations.rebuild(track)
