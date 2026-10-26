@@ -14,6 +14,7 @@ var medal_combo := 0
 var bonus_label: Label
 var split_label: Label
 var practice_label: Label
+var practice_mode := false
 
 func _ready() -> void:
 	super._ready()
@@ -100,6 +101,7 @@ func toggle_teacher() -> void:
 	teacher_panel.visible = not teacher_panel.visible
 
 func set_practice(enabled: bool) -> void:
+	practice_mode = enabled
 	practice_label.visible = enabled
 
 func show_checkpoint_bonus(seconds: float) -> void:
@@ -140,7 +142,7 @@ func show_attempt(attempt: RaceAttempt) -> void:
 	medal_icons[1].tooltip_text = "No salgas de la pista"
 	medal_icons[2].tooltip_text = "Frena entre %.0f y %.0f %% del trayecto" % [100.0 * attempt.zone_start / maxf(attempt.route_length, 0.001), 100.0 * attempt.zone_end / maxf(attempt.route_length, 0.001)]
 	medal_icons[3].tooltip_text = "Llega a %.2f ± %.2f celdas/s" % [attempt.target_speed, attempt.speed_tolerance]
-	if attempt.finished:
+	if attempt.finished and not practice_mode:
 		var awards := attempt.medals()
 		_set_medal(0, awards.time)
 		_set_medal(1, awards.road)

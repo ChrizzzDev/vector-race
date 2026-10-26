@@ -7,14 +7,14 @@ func _initialize() -> void:
 	call_deferred("_check", editor)
 
 func _check(editor: Node) -> void:
-	if editor.get("piece_buttons").size() != 6 or editor.get("bottom_bar") == null:
-		_fail("La barra no contiene las seis tarjetas")
+	if editor.get("piece_buttons").size() != 7 or editor.get("bottom_bar") == null:
+		_fail("La barra no contiene las siete tarjetas")
 		return
 	editor.call("_load_track", "res://tracks/primer_tramo.tres")
 	var track := editor.get("track") as TrackData
 	var first_piece := track.pieces[0]
 	var old_count := track.pieces.size()
-	editor.call("_on_piece_selected", 5)
+	editor.call("_on_piece_selected", 6)
 	if editor.get("selected_kind") != -1 or editor.get("ghost").visible:
 		_fail("La tarjeta Borrar no activa el modo de borrado")
 		return

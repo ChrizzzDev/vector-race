@@ -1164,7 +1164,7 @@ func _activate_checkpoint(checkpoint: Dictionary) -> void:
 	vector_panel.show_checkpoint_split(split_text, better)
 	audio.pitch_scale = 1.0 + 0.12 * float(green_checkpoint_combo) if better else 0.72
 	audio.play()
-	if better:
+	if better and not practice_mode:
 		best_splits[key] = attempt.elapsed
 		_save_best_splits()
 	attempt.time_limit += data.bonus_seconds
@@ -1240,12 +1240,12 @@ func _start_fall() -> void:
 	)
 
 func _celebrate_finish(point: Vector2) -> void:
-	var awards := attempt.medals()
+	var awards := {"time": false, "road": false, "brake": false, "speed": false} if practice_mode else attempt.medals()
 	var count := int(awards.time) + int(awards.road) + int(awards.brake) + int(awards.speed)
 	audio.pitch_scale = 0.8 + 0.13 * count
 	audio.play()
 	_spawn_confetti(point)
-	finish_label.text = "¡META!"
+	finish_label.text = "¡META! · PRÁCTICA" if practice_mode else "¡META!"
 	finish_label.visible = true
 	finish_label.pivot_offset = finish_label.size * 0.5
 	finish_label.scale = Vector2.ONE * 0.55
@@ -1254,11 +1254,11 @@ func _celebrate_finish(point: Vector2) -> void:
 	title_tween.tween_property(finish_label, "scale", Vector2.ONE, 0.32).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	title_tween.tween_property(finish_label, "modulate:a", 1.0, 0.08)
 	var misses := PackedStringArray()
-	if not awards.time and attempt.elapsed - attempt.time_limit <= 1.0:
+	if not practice_mode and not awards.time and attempt.elapsed - attempt.time_limit <= 1.0:
 		misses.append("TIEMPO +%.2f s" % (attempt.elapsed - attempt.time_limit))
-	if not awards.brake and closest_brake_gap > 0.0 and closest_brake_gap <= 0.75:
+	if not practice_mode and not awards.brake and closest_brake_gap > 0.0 and closest_brake_gap <= 0.75:
 		misses.append("FRENADA a %.1f celdas de la zona" % closest_brake_gap)
-	if not awards.speed:
+	if not practice_mode and not awards.speed:
 		var speed_gap := absf(attempt.finish_speed - attempt.target_speed) - attempt.speed_tolerance
 		if speed_gap <= 0.5:
 			misses.append("VELOCIDAD a %.2f celdas/s del objetivo" % speed_gap)
