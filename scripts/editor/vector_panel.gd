@@ -12,6 +12,7 @@ var telemetry: Label
 var medal_sound: AudioStreamPlayer
 var medal_combo := 0
 var bonus_label: Label
+var split_label: Label
 
 func _ready() -> void:
 	super._ready()
@@ -35,6 +36,10 @@ func _ready() -> void:
 	bonus_label.add_theme_color_override("font_color", UITheme.CYAN)
 	bonus_label.add_theme_font_size_override("font_size", 20)
 	column.add_child(bonus_label)
+	split_label = Label.new()
+	split_label.visible = false
+	split_label.add_theme_font_size_override("font_size", 17)
+	column.add_child(split_label)
 	var medals_grid := GridContainer.new()
 	medals_grid.columns = 2
 	column.add_child(medals_grid)
@@ -96,6 +101,15 @@ func show_checkpoint_bonus(seconds: float) -> void:
 	create_tween().tween_property(bonus_label, "modulate:a", 0.0, 0.65).set_delay(0.55)
 	timer_label.scale = Vector2.ONE * 1.18
 	create_tween().tween_property(timer_label, "scale", Vector2.ONE, UITheme.BOUNCE_DURATION).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+func show_checkpoint_split(value: String, better: bool) -> void:
+	split_label.text = value
+	split_label.add_theme_color_override("font_color", UITheme.success_color() if better else UITheme.error_color())
+	split_label.visible = true
+	split_label.modulate.a = 1.0
+	split_label.scale = Vector2.ONE * 1.28
+	create_tween().tween_property(split_label, "scale", Vector2.ONE, UITheme.BOUNCE_DURATION).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	create_tween().tween_property(split_label, "modulate:a", 0.0, 0.85).set_delay(0.65)
 
 func show_state(state: CarPhysics) -> void:
 	var slip_text := "Espacio" if state.handbrake_skid else "agarre insuficiente" if state.is_skidding else "con agarre"

@@ -29,6 +29,8 @@ var planning_challenge: PlanningChallenge
 var attempt: RaceAttempt
 var race_checkpoints: Array[Dictionary] = []
 var next_checkpoint_index := 0
+var best_splits := {}
+var green_checkpoint_combo := 0
 var road_limits := TrackRoadLimits.new()
 var best_progress := 0.0
 var falling := false
@@ -1072,11 +1074,13 @@ func _start_drive(source: Control = null) -> void:
 	_transition_panels(source if source != null else editor_panel, vector_panel)
 	ghost.visible = false
 	race_checkpoints = result.checkpoints
+	_load_best_splits()
 	_begin_attempt(result.points)
 
 func _begin_attempt(points: PackedVector2Array) -> void:
 	closest_brake_gap = INF
 	next_checkpoint_index = 0
+	green_checkpoint_combo = 0
 	last_brake_shake_msec = 0
 	finish_label.visible = false
 	near_miss_label.visible = false
@@ -1118,12 +1122,50 @@ func _on_car_advanced(state: CarPhysics, braking: bool) -> void:
 
 func _activate_checkpoint(checkpoint: Dictionary) -> void:
 	var data: CheckpointData = checkpoint.data
+	var key := "%d,%d" % [data.host_cell.x, data.host_cell.y]
+	var previous_best := float(best_splits.get(key, INF))
+	var better := attempt.elapsed < previous_best
+	green_checkpoint_combo = green_checkpoint_combo + 1 if better else 0
+	var split_text := "NUEVO MEJOR" if is_inf(previous_best) else "%+.2f s" % (attempt.elapsed - previous_best)
+	vector_panel.show_checkpoint_split(split_text, better)
+	audio.pitch_scale = 1.0 + 0.12 * float(green_checkpoint_combo) if better else 0.72
+	audio.play()
+	if better:
+		best_splits[key] = attempt.elapsed
+		_save_best_splits()
 	attempt.time_limit += data.bonus_seconds
 	vector_panel.show_checkpoint_bonus(data.bonus_seconds)
 	for view in checkpoints_root.get_children():
 		if (view as CheckpointView).host_cell == data.host_cell:
 			(view as CheckpointView).activate()
 			break
+
+func _split_track_key() -> String:
+	var signature := track.title
+	for piece in track.pieces:
+		signature += ":%d,%d,%d,%d" % [piece.cell.x, piece.cell.y, piece.kind, piece.rotation]
+	for checkpoint in track.checkpoints:
+		signature += ":cp%d,%d" % [checkpoint.host_cell.x, checkpoint.host_cell.y]
+	return signature.md5_text()
+
+func _load_best_splits() -> void:
+	best_splits.clear()
+	var config := ConfigFile.new()
+	if config.load("user://checkpoint_splits.cfg") != OK:
+		return
+	var section := _split_track_key()
+	if not config.has_section(section):
+		return
+	for key in config.get_section_keys(section):
+		best_splits[key] = config.get_value(section, key)
+
+func _save_best_splits() -> void:
+	var config := ConfigFile.new()
+	config.load("user://checkpoint_splits.cfg")
+	var section := _split_track_key()
+	for key in best_splits:
+		config.set_value(section, key, best_splits[key])
+	config.save("user://checkpoint_splits.cfg")
 
 func _start_fall() -> void:
 	falling = true
