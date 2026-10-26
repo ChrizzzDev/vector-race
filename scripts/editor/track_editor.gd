@@ -211,8 +211,11 @@ func _build_ui() -> void:
 	ui_theme = UITheme.make_theme()
 	editor_panel = CutPanel.new()
 	editor_panel.theme = ui_theme
-	editor_panel.position = Vector2(16, 16)
 	layer.add_child(editor_panel)
+	editor_panel.anchor_right = 1.0
+	editor_panel.offset_left = 16.0
+	editor_panel.offset_top = 16.0
+	editor_panel.offset_right = -16.0
 	var bar_padding := StyleBoxEmpty.new()
 	bar_padding.content_margin_left = 10
 	bar_padding.content_margin_right = 10
@@ -340,10 +343,9 @@ func _build_ui() -> void:
 	invalid_message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	invalid_message.add_theme_color_override("font_color", UITheme.error_color())
 	invalid_message.add_theme_font_size_override("font_size", 24)
-	invalid_message.anchor_left = 0.5
-	invalid_message.anchor_right = 0.5
-	invalid_message.offset_left = -340
-	invalid_message.offset_right = 340
+	invalid_message.anchor_right = 1.0
+	invalid_message.offset_left = 16
+	invalid_message.offset_right = -16
 	invalid_message.offset_top = 24
 	invalid_message.offset_bottom = 70
 	invalid_message.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -430,11 +432,21 @@ func _add_editor_action(title: String, accent: Color, action: Callable) -> void:
 
 func _layout_floating_ui() -> void:
 	var viewport_size := get_viewport().get_visible_rect().size
-	editor_panel.custom_minimum_size.x = viewport_size.x - 32.0
-	editor_panel.size.x = viewport_size.x - 32.0
-	settings_panel.position = Vector2(viewport_size.x - 230.0, 96.0)
-	editor_actions_home = Vector2(viewport_size.x - 262.0, viewport_size.y - 320.0)
-	editor_actions.position = editor_actions_home
+	settings_panel.anchor_left = 1.0
+	settings_panel.anchor_right = 1.0
+	settings_panel.offset_left = -230.0
+	settings_panel.offset_right = -16.0
+	settings_panel.offset_top = editor_panel.offset_bottom + 8.0
+	settings_panel.offset_bottom = settings_panel.offset_top + 86.0
+	editor_actions.anchor_left = 1.0
+	editor_actions.anchor_right = 1.0
+	editor_actions.anchor_top = 1.0
+	editor_actions.anchor_bottom = 1.0
+	editor_actions.offset_left = -262.0
+	editor_actions.offset_right = -16.0
+	editor_actions.offset_bottom = -160.0
+	editor_actions.offset_top = editor_actions.offset_bottom - 174.0
+	editor_actions_home = editor_actions.position
 	bottom_bar_home = Vector2((viewport_size.x - PIECE_BAR_WIDTH) * 0.5, viewport_size.y - 144.0)
 	hud_home = Vector2(viewport_size.x - 267.0, viewport_size.y - 184.0)
 	if bar_tween == null or not bar_tween.is_running():
