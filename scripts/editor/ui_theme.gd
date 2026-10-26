@@ -26,6 +26,9 @@ static func muted_color() -> Color:
 static func error_color() -> Color:
 	return MAGENTA.lerp(Color.RED, 0.55)
 
+static func success_color() -> Color:
+	return CYAN.lerp(Color.GREEN, 0.38)
+
 static func numeric_font() -> SystemFont:
 	var font := SystemFont.new()
 	font.font_names = PackedStringArray(["DejaVu Sans Mono", "Noto Sans Mono", "monospace"])

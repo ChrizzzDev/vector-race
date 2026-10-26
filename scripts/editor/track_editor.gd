@@ -43,6 +43,11 @@ var camera_offset := Vector3(12.0, 18.0, 14.5)
 var last_shake_offset := Vector3.ZERO
 var ui_theme: Theme
 var editor_panel: PanelContainer
+var editor_actions: VBoxContainer
+var editor_actions_home := Vector2.ZERO
+var settings_panel: PanelContainer
+var action_buttons: Array[Button] = []
+var action_blockers: Array[Control] = []
 var vector_panel: VectorPanel
 var hud_gauges: HudGauges
 var hud_home := Vector2.ZERO
@@ -164,79 +169,87 @@ func _build_ui() -> void:
 	editor_panel = CutPanel.new()
 	editor_panel.theme = ui_theme
 	editor_panel.position = Vector2(16, 16)
-	editor_panel.custom_minimum_size = Vector2(262, maxf(260.0, minf(get_viewport().get_visible_rect().size.y - 176.0, 500.0)))
-	editor_panel.size = editor_panel.custom_minimum_size
 	layer.add_child(editor_panel)
-	var editor_scroll := ScrollContainer.new()
-	editor_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	editor_scroll.follow_focus = true
-	editor_panel.add_child(editor_scroll)
-	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 7)
-	editor_scroll.add_child(column)
-	var heading := Label.new()
-	heading.text = "VECTOR RACE"
-	column.add_child(heading)
-	var subheading := Label.new()
-	subheading.text = "EDITOR DE PISTAS · F3: GUÍAS"
-	subheading.add_theme_font_size_override("font_size", 12)
-	column.add_child(subheading)
+	var bar_padding := StyleBoxEmpty.new()
+	bar_padding.content_margin_left = 10
+	bar_padding.content_margin_right = 10
+	bar_padding.content_margin_top = 7
+	bar_padding.content_margin_bottom = 7
+	editor_panel.add_theme_stylebox_override("panel", bar_padding)
+	var top_column := VBoxContainer.new()
+	top_column.add_theme_constant_override("separation", 1)
+	editor_panel.add_child(top_column)
+	var top_row := HBoxContainer.new()
+	top_row.add_theme_constant_override("separation", 8)
+	top_column.add_child(top_row)
+	var title := Label.new()
+	title.text = "PISTA"
+	title.add_theme_color_override("font_color", UITheme.CYAN)
+	top_row.add_child(title)
+	name_input = LineEdit.new()
+	name_input.text = "mi_pista"
+	name_input.placeholder_text = "Nombre de la pista"
+	name_input.custom_minimum_size.x = 160
+	top_row.add_child(name_input)
+	var file_menu := MenuButton.new()
+	file_menu.text = "Archivo ▾"
+	file_menu.get_popup().add_item("Guardar .tres", 0)
+	file_menu.get_popup().add_item("Cargar mi pista", 1)
+	file_menu.get_popup().id_pressed.connect(func(id: int) -> void:
+		if id == 0:
+			_save_track()
+		else:
+			_load_user_track()
+	)
+	top_row.add_child(file_menu)
+	preset_select = OptionButton.new()
+	preset_select.custom_minimum_size.x = 160
+	top_row.add_child(preset_select)
+	var preset_button := Button.new()
+	preset_button.text = "Cargar"
+	preset_button.pressed.connect(_load_preset)
+	top_row.add_child(preset_button)
+	var settings_button := Button.new()
+	settings_button.text = "⚙"
+	settings_button.tooltip_text = "Ajustes"
+	settings_button.custom_minimum_size.x = 42
+	settings_button.pressed.connect(func() -> void: settings_panel.visible = not settings_panel.visible)
+	top_row.add_child(settings_button)
 	var rotate_button := Button.new()
-	rotate_button.text = "Rotar pieza (R)"
+	rotate_button.text = "↻"
+	rotate_button.tooltip_text = "Rotar pieza (R)"
+	rotate_button.custom_minimum_size.x = 42
 	rotate_button.pressed.connect(_rotate_piece)
-	column.add_child(rotate_button)
-	var hint := Label.new()
-	hint.text = "Clic: colocar · Derecho: borrar\n1–6: pieza · R: rotar"
-	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	column.add_child(hint)
+	top_row.add_child(rotate_button)
+	status_label = Label.new()
+	status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	status_label.add_theme_font_size_override("font_size", 12)
+	top_column.add_child(status_label)
+	settings_panel = CutPanel.new()
+	settings_panel.theme = ui_theme
+	settings_panel.custom_minimum_size = Vector2(214, 86)
+	layer.add_child(settings_panel)
+	settings_panel.visible = false
+	var settings_column := VBoxContainer.new()
+	settings_column.add_theme_constant_override("separation", 5)
+	settings_panel.add_child(settings_column)
 	var motion_label := Label.new()
 	motion_label.text = "Vibración de cámara"
-	column.add_child(motion_label)
+	settings_column.add_child(motion_label)
 	shake_mode_select = OptionButton.new()
 	shake_mode_select.add_item("Normal", ShakeService.Mode.NORMAL)
 	shake_mode_select.add_item("Reducida", ShakeService.Mode.REDUCED)
 	shake_mode_select.add_item("Desactivada", ShakeService.Mode.OFF)
 	shake_mode_select.select(ShakeService.mode)
 	shake_mode_select.item_selected.connect(func(index: int) -> void: ShakeService.set_mode(index))
-	column.add_child(shake_mode_select)
-	var file_section := _add_editor_section(column, "Archivo", false)
-	name_input = LineEdit.new()
-	name_input.text = "mi_pista"
-	name_input.placeholder_text = "Nombre de la pista"
-	file_section.add_child(name_input)
-	var save_button := Button.new()
-	save_button.text = "Guardar .tres"
-	save_button.pressed.connect(_save_track)
-	file_section.add_child(save_button)
-	var load_button := Button.new()
-	load_button.text = "Cargar mi pista"
-	load_button.pressed.connect(_load_user_track)
-	file_section.add_child(load_button)
-	var preset_section := _add_editor_section(column, "Pistas predefinidas", false)
-	preset_select = OptionButton.new()
-	preset_section.add_child(preset_select)
-	var preset_button := Button.new()
-	preset_button.text = "Cargar predefinida"
-	preset_button.pressed.connect(_load_preset)
-	preset_section.add_child(preset_button)
-	var test_section := _add_editor_section(column, "Probar", true)
-	var play_button := Button.new()
-	play_button.text = "Probar recorrido"
-	play_button.pressed.connect(_preview_route)
-	test_section.add_child(play_button)
-	var drive_button := Button.new()
-	drive_button.text = "Conducir directo"
-	drive_button.pressed.connect(_start_direct_drive)
-	test_section.add_child(drive_button)
-	var plan_button := Button.new()
-	plan_button.text = "Planear y conducir"
-	plan_button.pressed.connect(_start_planning)
-	test_section.add_child(plan_button)
-	status_label = Label.new()
-	status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	status_label.custom_minimum_size.y = 72
-	column.add_child(status_label)
-	editor_scroll.set_deferred("scroll_vertical", 0)
+	settings_column.add_child(shake_mode_select)
+	editor_actions = VBoxContainer.new()
+	editor_actions.add_theme_constant_override("separation", 9)
+	layer.add_child(editor_actions)
+	_add_editor_action("Probar recorrido", UITheme.CYAN, _preview_route)
+	_add_editor_action("Conducir directo", UITheme.GOLD, _start_direct_drive)
+	_add_editor_action("Planear y conducir", UITheme.MAGENTA, _start_planning)
 	_show_validation()
 	vector_panel = VectorPanel.new()
 	vector_panel.theme = ui_theme
@@ -246,8 +259,9 @@ func _build_ui() -> void:
 	vector_panel.restart_requested.connect(_restart_attempt)
 	hud_gauges = HudGauges.new()
 	hud_gauges.theme = ui_theme
+	hud_gauges.scale = Vector2.ONE * 0.75
 	var viewport_size := get_viewport().get_visible_rect().size
-	hud_home = Vector2(viewport_size.x - 356.0, viewport_size.y - 254.0)
+	hud_home = Vector2(viewport_size.x - 267.0, viewport_size.y - 184.0)
 	hud_gauges.position = hud_home
 	layer.add_child(hud_gauges)
 	hud_gauges.visible = false
@@ -334,29 +348,51 @@ func _build_ui() -> void:
 	near_miss_label.visible = false
 	layer.add_child(near_miss_label)
 	get_viewport().size_changed.connect(_layout_floating_ui)
+	_layout_floating_ui()
 	call_deferred("_animate_piece_bar", true)
 
-func _add_editor_section(column: VBoxContainer, title: String, expanded: bool) -> VBoxContainer:
-	var header := Button.new()
-	header.text = ("▾ " if expanded else "▸ ") + title
-	header.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	column.add_child(header)
-	var content := VBoxContainer.new()
-	content.visible = expanded
-	content.add_theme_constant_override("separation", 6)
-	column.add_child(content)
-	header.pressed.connect(func() -> void:
-		content.visible = not content.visible
-		header.text = ("▾ " if content.visible else "▸ ") + title
+func _add_editor_action(title: String, accent: Color, action: Callable) -> void:
+	var wrapper := Control.new()
+	wrapper.custom_minimum_size = Vector2(246, 52)
+	editor_actions.add_child(wrapper)
+	var button := Button.new()
+	button.text = title
+	button.pressed.connect(action)
+	wrapper.add_child(button)
+	button.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	for state in ["normal", "hover", "pressed", "disabled"]:
+		var style := UITheme._button_style(UITheme.panel_color().lerp(accent, 0.22), accent)
+		if state == "hover":
+			style.bg_color = UITheme.panel_color().lerp(accent, 0.38)
+		elif state == "pressed":
+			style.bg_color = accent
+		elif state == "disabled":
+			style.bg_color = UITheme.BACKGROUND.lightened(0.08)
+			style.border_color = accent.darkened(0.55)
+		button.add_theme_stylebox_override(state, style)
+	button.add_theme_color_override("font_disabled_color", UITheme.muted_color())
+	var blocker := ColorRect.new()
+	blocker.color = Color.TRANSPARENT
+	blocker.mouse_filter = Control.MOUSE_FILTER_STOP
+	wrapper.add_child(blocker)
+	blocker.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	blocker.gui_input.connect(func(event: InputEvent) -> void:
+		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			_invalid_action(TrackValidator.validate(track).message)
+			blocker.accept_event()
 	)
-	return content
+	action_buttons.append(button)
+	action_blockers.append(blocker)
 
 func _layout_floating_ui() -> void:
 	var viewport_size := get_viewport().get_visible_rect().size
-	editor_panel.custom_minimum_size.y = maxf(260.0, minf(viewport_size.y - 176.0, 500.0))
-	editor_panel.size.y = editor_panel.custom_minimum_size.y
+	editor_panel.custom_minimum_size.x = viewport_size.x - 32.0
+	editor_panel.size.x = viewport_size.x - 32.0
+	settings_panel.position = Vector2(viewport_size.x - 230.0, 96.0)
+	editor_actions_home = Vector2(viewport_size.x - 262.0, viewport_size.y - 320.0)
+	editor_actions.position = editor_actions_home
 	bottom_bar_home = Vector2((viewport_size.x - 780.0) * 0.5, viewport_size.y - 144.0)
-	hud_home = Vector2(viewport_size.x - 356.0, viewport_size.y - 254.0)
+	hud_home = Vector2(viewport_size.x - 267.0, viewport_size.y - 184.0)
 	if bar_tween == null or not bar_tween.is_running():
 		bottom_bar.position = bottom_bar_home
 	if hud_tween == null or not hud_tween.is_running():
@@ -414,6 +450,13 @@ func _transition_panels(outgoing: Control, incoming: Control) -> void:
 		overlay_tween.kill()
 	_animate_piece_bar(incoming == editor_panel)
 	_animate_hud_gauges(incoming == vector_panel)
+	settings_panel.visible = false
+	if incoming == editor_panel:
+		editor_actions.visible = true
+		editor_actions.position = editor_actions_home + Vector2(36, 0)
+		editor_actions.modulate.a = 0.0
+	elif outgoing == editor_panel:
+		editor_actions.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for panel in [editor_panel, planning_panel, vector_panel]:
 		if panel != outgoing and panel != incoming:
 			panel.visible = false
@@ -430,11 +473,19 @@ func _transition_panels(outgoing: Control, incoming: Control) -> void:
 	panel_tween.tween_property(outgoing, "modulate:a", 0.0, UITheme.PANEL_DURATION)
 	panel_tween.tween_property(incoming, "position", home, UITheme.PANEL_DURATION).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	panel_tween.tween_property(incoming, "modulate:a", 1.0, UITheme.PANEL_DURATION)
+	if incoming == editor_panel:
+		panel_tween.tween_property(editor_actions, "position", editor_actions_home, UITheme.PANEL_DURATION).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		panel_tween.tween_property(editor_actions, "modulate:a", 1.0, UITheme.PANEL_DURATION)
+	elif outgoing == editor_panel:
+		panel_tween.tween_property(editor_actions, "position", editor_actions_home + Vector2(-36, 0), UITheme.PANEL_DURATION)
+		panel_tween.tween_property(editor_actions, "modulate:a", 0.0, UITheme.PANEL_DURATION)
 	panel_tween.finished.connect(func() -> void:
 		outgoing.visible = false
 		outgoing.position = home
 		outgoing.modulate.a = 1.0
 		outgoing.mouse_filter = Control.MOUSE_FILTER_STOP
+		editor_actions.visible = incoming == editor_panel
+		editor_actions.mouse_filter = Control.MOUSE_FILTER_PASS
 	)
 	transition_overlay.modulate.a = 0.0
 	overlay_tween = create_tween()
@@ -510,7 +561,7 @@ func _update_camera(delta: float) -> void:
 		desired_size = _track_camera_size()
 	else:
 		var viewport_size := get_viewport().get_visible_rect().size
-		var free_center := Vector2((294.0 + viewport_size.x - 16.0) * 0.5, (16.0 + viewport_size.y - 144.0) * 0.5)
+		var free_center := Vector2((16.0 + viewport_size.x - 262.0) * 0.5, (100.0 + viewport_size.y - 144.0) * 0.5)
 		var shift := free_center - viewport_size * 0.5
 		focus -= camera.global_transform.basis.x * (shift.x * desired_size / viewport_size.y)
 		focus += camera.global_transform.basis.y * (shift.y * desired_size / viewport_size.y)
@@ -521,8 +572,8 @@ func _update_camera(delta: float) -> void:
 
 func _editor_camera_size() -> float:
 	var viewport_size := get_viewport().get_visible_rect().size
-	var free_width := maxf(viewport_size.x - 310.0, 320.0)
-	var free_height := maxf(viewport_size.y - 160.0, 240.0)
+	var free_width := maxf(viewport_size.x - 278.0, 320.0)
+	var free_height := maxf(viewport_size.y - 244.0, 240.0)
 	var right := camera.global_transform.basis.x
 	var up := camera.global_transform.basis.y
 	var projected_width := absf(right.x) * TrackValidator.WIDTH + absf(right.z) * TrackValidator.HEIGHT
@@ -711,7 +762,11 @@ func _refresh_views() -> void:
 
 func _show_validation() -> void:
 	var result := TrackValidator.validate(track)
-	_set_status(result.message)
+	_set_status(result.message, result.ok)
+	for i in range(action_buttons.size()):
+		action_buttons[i].disabled = not result.ok
+		action_blockers[i].visible = not result.ok
+		action_blockers[i].tooltip_text = result.message if not result.ok else ""
 	_show_cut_marker(result)
 	if result.ok:
 		zone_view.show_zone(result.points, track.brake_zone_start, track.brake_zone_end)
@@ -743,11 +798,13 @@ func _show_cut_marker(result: Dictionary) -> void:
 	mesh.surface_end()
 	cut_marker.mesh = mesh
 
-func _set_status(message: String) -> void:
+func _set_status(message: String, valid: bool = true) -> void:
 	status_label.text = message
+	status_label.tooltip_text = message
+	status_label.add_theme_color_override("font_color", UITheme.success_color() if valid else UITheme.error_color())
 
 func _invalid_action(message: String) -> void:
-	_set_status(message)
+	_set_status(message, false)
 	ShakeService.shake(0.16, 0.18)
 	if invalid_flash_tween != null and invalid_flash_tween.is_running():
 		invalid_flash_tween.kill()
