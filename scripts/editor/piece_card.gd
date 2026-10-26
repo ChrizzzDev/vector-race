@@ -21,11 +21,12 @@ func set_selected_visual(value: bool) -> void:
 	queue_redraw()
 
 func _draw() -> void:
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2(size.x / 116.0, size.y / 98.0))
 	var border := UITheme.GOLD if selected_visual else UITheme.CYAN if hovering else UITheme.CYAN.darkened(0.55)
 	var fill := UITheme.BACKGROUND.lightened(0.08 if selected_visual else 0.04)
 	var outline := PackedVector2Array([
-		Vector2(0, 0), Vector2(size.x - 12, 0), Vector2(size.x, 12),
-		Vector2(size.x, size.y), Vector2(0, size.y)
+		Vector2(0, 0), Vector2(104, 0), Vector2(116, 12),
+		Vector2(116, 98), Vector2(0, 98)
 	])
 	draw_colored_polygon(outline, fill)
 	var edge := outline.duplicate()
@@ -45,10 +46,10 @@ func _draw() -> void:
 		draw_line(Vector2(76, 35), Vector2(42, 65), UITheme.MAGENTA, 8, true)
 	else:
 		_draw_path_icon()
-	draw_string(font, Vector2(8, 89), title, HORIZONTAL_ALIGNMENT_CENTER, int(size.x - 16), 13, UITheme.INK)
+	draw_string(font, Vector2(8, 89), title, HORIZONTAL_ALIGNMENT_CENTER, 100, 13, UITheme.INK)
 
 func _draw_surface_icon() -> void:
-	var center := Vector2(size.x * 0.5, 51)
+	var center := Vector2(58, 51)
 	var color := UITheme.CYAN if piece_kind == -3 else UITheme.MAGENTA if piece_kind == -4 else UITheme.GOLD
 	draw_rect(Rect2(center - Vector2(25, 19), Vector2(50, 38)), color.darkened(0.75), true)
 	if piece_kind == -3:

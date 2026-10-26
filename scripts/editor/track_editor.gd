@@ -4,6 +4,7 @@ const SAVE_DIR := "user://tracks"
 const PRESET_DIR := "res://tracks"
 const PIECE_NAMES := ["Recta", "Curva 90°", "Curva amplia", "Salida", "Meta", "Checkpoint", "Borrar", "Impulso", "Aceite", "Arena"]
 const PIECE_BAR_WIDTH := 1120.0
+const EDITOR_MARGIN := 16.0
 
 var track := TrackData.new()
 var selected_kind := TrackPieceData.Kind.STRAIGHT
@@ -78,6 +79,7 @@ var name_input: LineEdit
 var name_display: Label
 var preset_select: OptionButton
 var piece_buttons: Array[PieceCard] = []
+var piece_separators: Array[ColorRect] = []
 var bottom_bar: CutPanel
 var bottom_bar_home := Vector2.ZERO
 var bar_tween: Tween
@@ -473,7 +475,22 @@ func _layout_floating_ui() -> void:
 	editor_actions.offset_bottom = -160.0
 	editor_actions.offset_top = editor_actions.offset_bottom - 174.0
 	editor_actions_home = editor_actions.position
-	bottom_bar_home = Vector2((viewport_size.x - PIECE_BAR_WIDTH) * 0.5, viewport_size.y - 144.0)
+	var bar_width := minf(PIECE_BAR_WIDTH, viewport_size.x - EDITOR_MARGIN * 2.0)
+	var card_width := (bar_width - 56.0 - 11.0 * 6.0 - 16.0) / 10.0
+	var card_height := clampf(card_width / 103.0 * 98.0, 72.0, 98.0)
+	for card in piece_buttons:
+		card.custom_minimum_size = Vector2(card_width, card_height)
+		card.queue_redraw()
+	bottom_bar.size = Vector2(bar_width, card_height + UITheme.PANEL_PADDING * 2.0)
+	bottom_bar.anchor_left = 0.5
+	bottom_bar.anchor_right = 0.5
+	bottom_bar.anchor_top = 1.0
+	bottom_bar.anchor_bottom = 1.0
+	bottom_bar.offset_left = -bar_width * 0.5
+	bottom_bar.offset_right = bar_width * 0.5
+	bottom_bar.offset_bottom = -EDITOR_MARGIN
+	bottom_bar.offset_top = -EDITOR_MARGIN - card_height - UITheme.PANEL_PADDING * 2.0
+	bottom_bar_home = bottom_bar.position
 	hud_home = Vector2(viewport_size.x - 267.0, viewport_size.y - 184.0)
 	if bar_tween == null or not bar_tween.is_running():
 		bottom_bar.position = bottom_bar_home
@@ -483,23 +500,25 @@ func _layout_floating_ui() -> void:
 func _build_piece_bar(layer: CanvasLayer) -> void:
 	bottom_bar = CutPanel.new()
 	bottom_bar.theme = ui_theme
-	bottom_bar.custom_minimum_size = Vector2(PIECE_BAR_WIDTH, 128)
-	bottom_bar.size = Vector2(PIECE_BAR_WIDTH, 128)
-	var viewport_size := get_viewport().get_visible_rect().size
-	bottom_bar_home = Vector2((viewport_size.x - PIECE_BAR_WIDTH) * 0.5, viewport_size.y - 144.0)
-	bottom_bar.position = bottom_bar_home
 	layer.add_child(bottom_bar)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
 	bottom_bar.add_child(row)
-	for i in range(PIECE_NAMES.size()):
+	for i in [0, 1, 2, 3, 4, 5, 7, 8, 9, 6]:
+		if i in [7, 6]:
+			var separator := ColorRect.new()
+			separator.color = UITheme.CYAN.darkened(0.5)
+			separator.custom_minimum_size.x = 8.0
+			separator.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			row.add_child(separator)
+			piece_separators.append(separator)
 		var card := PieceCard.new()
 		card.piece_kind = i if i <= TrackPieceData.Kind.FINISH else -2 if i == 5 else -1 if i == 6 else -(i - 4)
-		card.hotkey = 6 if i == 6 else 7 if i == 5 else 0 if i == 9 else i + 1
+		card.hotkey = 0 if i == 6 else i + 1 if i <= 5 else i
 		card.title = PIECE_NAMES[i]
 		card.pressed.connect(_on_piece_selected.bind(i))
 		row.add_child(card)
-		card.custom_minimum_size.x = 103
+		card.custom_minimum_size = Vector2(103, 98)
 		piece_buttons.append(card)
 
 func _animate_piece_bar(show: bool) -> void:
@@ -590,11 +609,12 @@ func _install_button_motion(root: Node) -> void:
 
 func _update_piece_buttons() -> void:
 	var selected_index := selected_kind if selected_kind >= 0 else 6 if selected_kind == -1 else 5 if selected_kind == -2 else 4 - selected_kind
+	var display_order := [0, 1, 2, 3, 4, 5, 7, 8, 9, 6]
 	for i in range(piece_buttons.size()):
 		var animation := piece_buttons[i].get_node_or_null("ButtonMotion") as ButtonMotion
 		if animation != null:
-			animation.set_selected(i == selected_index)
-		piece_buttons[i].set_selected_visual(i == selected_index)
+			animation.set_selected(display_order[i] == selected_index)
+		piece_buttons[i].set_selected_visual(display_order[i] == selected_index)
 
 func _build_sound() -> void:
 	audio = AudioStreamPlayer.new()
@@ -757,10 +777,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			_rotate_piece()
 			get_viewport().set_input_as_handled()
 		elif event.keycode >= KEY_1 and event.keycode <= KEY_9:
-			_on_piece_selected(5 if event.keycode == KEY_7 else 6 if event.keycode == KEY_6 else event.keycode - KEY_1)
+			_on_piece_selected(event.keycode - KEY_1)
 			get_viewport().set_input_as_handled()
 		elif event.keycode == KEY_0:
-			_on_piece_selected(9)
+			_on_piece_selected(6)
 			get_viewport().set_input_as_handled()
 	if event is InputEventMouseButton and event.pressed:
 		var cell := _mouse_cell()
