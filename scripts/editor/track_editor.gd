@@ -363,6 +363,7 @@ func _build_ui() -> void:
 	planning_panel.prediction_submitted.connect(_on_prediction_submitted)
 	planning_panel.blocks_changed.connect(_on_plan_blocks_changed)
 	planning_panel.teacher_mode_changed.connect(planning_trajectory.set_teacher_mode)
+	planning_panel.auto_brake_requested.connect(_propose_auto_brake)
 	planning_panel.drive_requested.connect(_drive_from_plan)
 	planning_panel.back_requested.connect(_cancel_planning)
 	_build_piece_bar(layer)
@@ -1278,6 +1279,19 @@ func _on_plan_blocks_changed(blocks: Array[Dictionary]) -> void:
 	if int(predicted_result.offroad_index) >= 0:
 		message += " · SALE DE PISTA"
 	planning_panel.show_prediction_status(message)
+
+func _propose_auto_brake() -> void:
+	if not planning_mode or planning_challenge == null:
+		return
+	var route_length := 0.0
+	for i in range(1, planning_route.size()):
+		route_length += planning_route[i - 1].distance_to(planning_route[i])
+	var target_distance := route_length * (track.brake_zone_end - track.brake_zone_start) * 0.5
+	var speed := planning_challenge.initial_velocity.length()
+	var deceleration := CarPhysics.BRAKE_DECEL
+	var stopping_distance := speed * speed / (2.0 * deceleration)
+	var coast_time := maxf((target_distance - stopping_distance) / maxf(speed, 0.001), 0.0)
+	planning_panel.apply_auto_brake(speed, deceleration, target_distance, coast_time)
 
 func _on_prediction_submitted(guess: Vector2) -> void:
 	if not planning_mode:

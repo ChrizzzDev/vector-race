@@ -6,6 +6,7 @@ signal drive_requested
 signal back_requested
 signal blocks_changed(blocks: Array[Dictionary])
 signal teacher_mode_changed(enabled: bool)
+signal auto_brake_requested
 
 enum ControlKind { ACCELERATE, BRAKE, HOLD }
 
@@ -13,6 +14,7 @@ var scenario: Label
 var result_label: Label
 var drive_button: Button
 var blocks_list: VBoxContainer
+var teacher_notes: Label
 var blocks: Array[Dictionary] = []
 var teacher_mode := false
 
@@ -49,6 +51,10 @@ func _ready() -> void:
 		add_button.text = entry[0]
 		add_button.pressed.connect(_add_block.bind(entry[1]))
 		add_row.add_child(add_button)
+	var auto_brake_button := Button.new()
+	auto_brake_button.text = "Auto-frenar · proponer instante"
+	auto_brake_button.pressed.connect(func() -> void: auto_brake_requested.emit())
+	column.add_child(auto_brake_button)
 	result_label = Label.new()
 	result_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	result_label.custom_minimum_size.y = 54
@@ -57,9 +63,15 @@ func _ready() -> void:
 	teacher_button.text = "Modo profesor · vectores y valores"
 	teacher_button.toggled.connect(func(enabled: bool) -> void:
 		teacher_mode = enabled
+		teacher_notes.visible = enabled
 		teacher_mode_changed.emit(enabled)
 	)
 	column.add_child(teacher_button)
+	teacher_notes = Label.new()
+	teacher_notes.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	teacher_notes.add_theme_color_override("font_color", UITheme.GOLD)
+	teacher_notes.visible = false
+	column.add_child(teacher_notes)
 	drive_button = Button.new()
 	drive_button.text = "Conducir con mi plan"
 	drive_button.pressed.connect(func() -> void: drive_requested.emit())
@@ -80,6 +92,7 @@ func present(challenge: PlanningChallenge) -> void:
 		{"kind": ControlKind.HOLD, "acceleration": 0.0, "duration": 0.5},
 	]
 	result_label.text = "Edita los bloques para ver la predicción."
+	teacher_notes.text = "Auto-frenar mostrará aquí el cálculo paso a paso."
 	_rebuild_blocks()
 	_emit_blocks()
 
@@ -91,6 +104,20 @@ func show_result(challenge: PlanningChallenge, guess: Vector2) -> void:
 
 func show_prediction_status(message: String) -> void:
 	result_label.text = message
+
+func apply_auto_brake(speed: float, braking: float, target_distance: float, coast_time: float) -> void:
+	var stopping_distance := speed * speed / (2.0 * braking)
+	var proposed_coast := snappedf(coast_time, 0.1)
+	blocks.clear()
+	if coast_time >= 0.1:
+		blocks.append({"kind": ControlKind.HOLD, "acceleration": 0.0, "duration": proposed_coast})
+	blocks.append({"kind": ControlKind.BRAKE, "acceleration": braking, "duration": snappedf(maxf(speed / braking, 0.1), 0.1)})
+	teacher_notes.text = "1. Objetivo: centro de la zona, a %.2f celdas.\n2. v = %.2f celdas/s; a = %.2f celdas/s².\n3. d = v²/(2a) = %.2f celdas.\n4. Instante ideal %.2f s; bloque mantener %.2f s y frenar %.2f s.%s" % [
+		target_distance, speed, braking, stopping_distance, coast_time, proposed_coast, float(blocks[blocks.size() - 1].duration),
+		" La zona está demasiado cerca: frena ya." if stopping_distance > target_distance else ""
+	]
+	_rebuild_blocks()
+	_emit_blocks()
 
 func get_blocks() -> Array[Dictionary]:
 	return blocks.duplicate(true)
