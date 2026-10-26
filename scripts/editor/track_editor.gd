@@ -41,6 +41,9 @@ var planning_mode := false
 var camera: Camera3D
 var camera_offset := Vector3(12.0, 18.0, 14.5)
 var last_shake_offset := Vector3.ZERO
+var editor_zoom := 1.0
+var editor_pan := Vector3.ZERO
+var editor_panning := false
 var ui_theme: Theme
 var editor_panel: PanelContainer
 var editor_actions: VBoxContainer
@@ -545,6 +548,12 @@ func _process(delta: float) -> void:
 	_update_camera(delta)
 	if race_mode or planning_mode:
 		return
+	if editor_panning:
+		if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+			editor_panning = false
+			hovered_cell = _mouse_cell()
+			_update_ghost()
+		return
 	var cell := _mouse_cell()
 	if cell != hovered_cell:
 		hovered_cell = cell
@@ -560,12 +569,14 @@ func _update_camera(delta: float) -> void:
 		focus = Vector3(planning_challenge.initial_position.x, 0.0, planning_challenge.initial_position.y)
 		desired_size = _track_camera_size()
 	else:
+		desired_size *= editor_zoom
 		var viewport_size := get_viewport().get_visible_rect().size
 		var free_center := Vector2((16.0 + viewport_size.x - 262.0) * 0.5, (100.0 + viewport_size.y - 144.0) * 0.5)
 		var shift := free_center - viewport_size * 0.5
 		focus -= camera.global_transform.basis.x * (shift.x * desired_size / viewport_size.y)
 		focus += camera.global_transform.basis.y * (shift.y * desired_size / viewport_size.y)
-	var blend := 1.0 - exp(-6.0 * delta)
+		focus += editor_pan
+	var blend := 1.0 - exp((-12.0 if editor_panning else -6.0) * delta)
 	camera.position = (camera.position - last_shake_offset).lerp(focus + camera_offset, blend) + ShakeService.offset
 	last_shake_offset = ShakeService.offset
 	camera.size = lerpf(camera.size, desired_size, blend)
@@ -625,6 +636,29 @@ func _unhandled_input(event: InputEvent) -> void:
 			_restart_attempt()
 			get_viewport().set_input_as_handled()
 		return
+	if event is InputEventMouseButton:
+		if event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+			editor_zoom = clampf(editor_zoom * (0.85 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1.15), 0.5, 2.25)
+			get_viewport().set_input_as_handled()
+			return
+		if event.button_index == MOUSE_BUTTON_LEFT:
+			if event.pressed and event.alt_pressed:
+				editor_panning = true
+				ghost.visible = false
+				get_viewport().set_input_as_handled()
+				return
+			if not event.pressed and editor_panning:
+				editor_panning = false
+				hovered_cell = _mouse_cell()
+				_update_ghost()
+				get_viewport().set_input_as_handled()
+				return
+	if event is InputEventMouseMotion and editor_panning:
+		var before := _ground_point_at(event.position - event.relative)
+		var after := _ground_point_at(event.position)
+		editor_pan += before - after
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_R:
 			_rotate_piece()
@@ -655,6 +689,12 @@ func _mouse_cell() -> Vector2i:
 	if hit == null:
 		return Vector2i(-1, -1)
 	return Vector2i(floori(hit.x), floori(hit.z))
+
+func _ground_point_at(screen_position: Vector2) -> Vector3:
+	var origin := camera.project_ray_origin(screen_position)
+	var direction := camera.project_ray_normal(screen_position)
+	var hit: Variant = Plane(Vector3.UP, 0.0).intersects_ray(origin, direction)
+	return hit if hit != null else Vector3.ZERO
 
 func _inside(cell: Vector2i) -> bool:
 	return cell.x >= 0 and cell.y >= 0 and cell.x < TrackValidator.WIDTH and cell.y < TrackValidator.HEIGHT
