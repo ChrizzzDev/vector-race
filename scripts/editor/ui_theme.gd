@@ -23,6 +23,9 @@ static func panel_color() -> Color:
 static func muted_color() -> Color:
 	return INK.darkened(0.38)
 
+static func error_color() -> Color:
+	return MAGENTA.lerp(Color.RED, 0.55)
+
 static func numeric_font() -> SystemFont:
 	var font := SystemFont.new()
 	font.font_names = PackedStringArray(["DejaVu Sans Mono", "Noto Sans Mono", "monospace"])

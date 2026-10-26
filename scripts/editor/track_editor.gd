@@ -29,7 +29,7 @@ var race_mode := false
 var planning_mode := false
 var camera: Camera3D
 var camera_offset := Vector3(12.0, 18.0, 14.5)
-var camera_shake_offset := Vector3.ZERO
+var last_shake_offset := Vector3.ZERO
 var ui_theme: Theme
 var editor_panel: PanelContainer
 var vector_panel: VectorPanel
@@ -39,6 +39,12 @@ var name_input: LineEdit
 var preset_select: OptionButton
 var piece_buttons: Array[Button] = []
 var audio: AudioStreamPlayer
+var invalid_audio: AudioStreamPlayer
+var invalid_flash: ColorRect
+var invalid_message: Label
+var invalid_feedback_tween: Tween
+var invalid_flash_tween: Tween
+var shake_mode_select: OptionButton
 var transition_overlay: ColorRect
 var panel_tween: Tween
 var overlay_tween: Tween
@@ -142,6 +148,16 @@ func _build_ui() -> void:
 	var hint := Label.new()
 	hint.text = "Clic: colocar · Derecho: borrar\n1–5: pieza · R: rotar"
 	column.add_child(hint)
+	var motion_label := Label.new()
+	motion_label.text = "Vibración de cámara"
+	column.add_child(motion_label)
+	shake_mode_select = OptionButton.new()
+	shake_mode_select.add_item("Normal", ShakeService.Mode.NORMAL)
+	shake_mode_select.add_item("Reducida", ShakeService.Mode.REDUCED)
+	shake_mode_select.add_item("Desactivada", ShakeService.Mode.OFF)
+	shake_mode_select.select(ShakeService.mode)
+	shake_mode_select.item_selected.connect(func(index: int) -> void: ShakeService.set_mode(index))
+	column.add_child(shake_mode_select)
 	var separator := HSeparator.new()
 	column.add_child(separator)
 	name_input = LineEdit.new()
@@ -203,6 +219,26 @@ func _build_ui() -> void:
 	layer.add_child(transition_overlay)
 	transition_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	transition_overlay.modulate.a = 0.0
+	invalid_flash = ColorRect.new()
+	invalid_flash.color = UITheme.error_color()
+	invalid_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(invalid_flash)
+	invalid_flash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	invalid_flash.modulate.a = 0.0
+	invalid_message = Label.new()
+	invalid_message.theme = ui_theme
+	invalid_message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	invalid_message.add_theme_color_override("font_color", UITheme.error_color())
+	invalid_message.add_theme_font_size_override("font_size", 24)
+	invalid_message.anchor_left = 0.5
+	invalid_message.anchor_right = 0.5
+	invalid_message.offset_left = -340
+	invalid_message.offset_right = 340
+	invalid_message.offset_top = 24
+	invalid_message.offset_bottom = 70
+	invalid_message.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	invalid_message.visible = false
+	layer.add_child(invalid_message)
 	fall_label = Label.new()
 	fall_label.theme = ui_theme
 	fall_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -281,6 +317,19 @@ func _build_sound() -> void:
 	stream.data = data
 	audio.stream = stream
 	add_child(audio)
+	invalid_audio = AudioStreamPlayer.new()
+	var low_sound := AudioStreamWAV.new()
+	low_sound.format = AudioStreamWAV.FORMAT_16_BITS
+	low_sound.mix_rate = 22050
+	var low_data := PackedByteArray()
+	low_data.resize(3300 * 2)
+	for i in range(3300):
+		var t := float(i) / 22050.0
+		var envelope := pow(1.0 - float(i) / 3300.0, 2.0)
+		low_data.encode_s16(i * 2, int(sin(TAU * (155.0 * t - 180.0 * t * t)) * envelope * 10000.0))
+	low_sound.data = low_data
+	invalid_audio.stream = low_sound
+	add_child(invalid_audio)
 
 func _process(delta: float) -> void:
 	_update_camera(delta)
@@ -301,7 +350,8 @@ func _update_camera(delta: float) -> void:
 		focus = Vector3(planning_challenge.initial_position.x, 0.0, planning_challenge.initial_position.y)
 		desired_size = _track_camera_size()
 	var blend := 1.0 - exp(-6.0 * delta)
-	camera.position = camera.position.lerp(focus + camera_offset + camera_shake_offset, blend)
+	camera.position = (camera.position - last_shake_offset).lerp(focus + camera_offset, blend) + ShakeService.offset
+	last_shake_offset = ShakeService.offset
 	camera.size = lerpf(camera.size, desired_size, blend)
 
 func _track_camera_size() -> float:
@@ -397,17 +447,17 @@ func _rotate_piece() -> void:
 func _place_piece(cell: Vector2i) -> void:
 	var candidate := TrackPieceData.new(selected_kind, cell, selected_rotation)
 	if cell.x + candidate.footprint() > TrackValidator.WIDTH or cell.y + candidate.footprint() > TrackValidator.HEIGHT:
-		_set_status("La pieza no cabe en la cuadrícula.")
+		_invalid_action("La pieza no cabe en la cuadrícula.")
 		return
 	for piece in track.pieces:
 		if selected_kind == TrackPieceData.Kind.START and piece.kind == TrackPieceData.Kind.START:
-			_set_status("Ya hay un inicio. Bórralo para moverlo.")
+			_invalid_action("Ya hay una salida. Bórrala para moverla.")
 			return
 		if selected_kind == TrackPieceData.Kind.FINISH and piece.kind == TrackPieceData.Kind.FINISH:
-			_set_status("Ya hay una meta. Bórrala para moverla.")
+			_invalid_action("Ya hay una meta. Bórrala para moverla.")
 			return
 		if _overlaps(candidate, piece):
-			_set_status("Esa celda ya está ocupada.")
+			_invalid_action("Esa celda ya está ocupada.")
 			return
 	track.pieces.append(candidate)
 	_forget_ghost()
@@ -479,6 +529,29 @@ func _show_validation() -> void:
 func _set_status(message: String) -> void:
 	status_label.text = message
 
+func _invalid_action(message: String) -> void:
+	_set_status(message)
+	ShakeService.shake(0.16, 0.18)
+	if invalid_flash_tween != null and invalid_flash_tween.is_running():
+		invalid_flash_tween.kill()
+	invalid_flash.modulate.a = 0.3
+	invalid_flash_tween = create_tween()
+	invalid_flash_tween.tween_property(invalid_flash, "modulate:a", 0.0, 0.18)
+	if invalid_feedback_tween != null and invalid_feedback_tween.is_running():
+		invalid_feedback_tween.kill()
+	invalid_message.text = message
+	invalid_message.visible = true
+	invalid_message.modulate.a = 1.0
+	invalid_message.scale = Vector2.ONE * 0.9
+	invalid_message.pivot_offset = invalid_message.size * 0.5
+	invalid_feedback_tween = create_tween()
+	invalid_feedback_tween.tween_property(invalid_message, "scale", Vector2.ONE, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	invalid_feedback_tween.tween_interval(0.45)
+	invalid_feedback_tween.tween_property(invalid_message, "modulate:a", 0.0, 0.18)
+	invalid_feedback_tween.tween_callback(func() -> void: invalid_message.visible = false)
+	invalid_audio.pitch_scale = randf_range(0.88, 1.03)
+	invalid_audio.play()
+
 func _save_track() -> void:
 	var filename := name_input.text.strip_edges().validate_filename()
 	if filename.is_empty():
@@ -523,7 +596,7 @@ func _load_track(path: String) -> void:
 func _preview_route() -> void:
 	var result := TrackValidator.validate(track)
 	if not result.ok:
-		_set_status(result.message)
+		_invalid_action(result.message)
 		return
 	car.follow(result.points)
 	_set_status("Recorrido válido. El coche sigue las Curve2D.")
@@ -535,10 +608,10 @@ func _start_direct_drive() -> void:
 func _start_planning() -> void:
 	var result := TrackValidator.validate(track)
 	if not result.ok:
-		_set_status(result.message)
+		_invalid_action(result.message)
 		return
 	if track.brake_zone_start >= track.brake_zone_end:
-		_set_status("En el recurso, el inicio de la zona debe ser menor que su final.")
+		_invalid_action("La zona de frenado debe tener inicio y final distintos.")
 		return
 	planning_challenge = PlanningChallenge.new()
 	if not planning_challenge.configure(result.points, track.brake_zone_start, track.planning_speed):
@@ -573,10 +646,10 @@ func _cancel_planning() -> void:
 func _start_drive(source: Control = null) -> void:
 	var result := TrackValidator.validate(track)
 	if not result.ok:
-		_set_status(result.message)
+		_invalid_action(result.message)
 		return
 	if track.brake_zone_start >= track.brake_zone_end:
-		_set_status("En el recurso, el inicio de la zona debe ser menor que su final.")
+		_invalid_action("La zona de frenado debe tener inicio y final distintos.")
 		return
 	car.visible = false
 	race_mode = true
@@ -626,8 +699,7 @@ func _start_fall() -> void:
 	race_car.start_fall()
 	ghost_car.stop()
 	vector_arrows.visible = false
-	camera_shake_offset = Vector3(0.17, 0.0, 0.12)
-	create_tween().tween_property(self, "camera_shake_offset", Vector3.ZERO, 0.16).set_trans(Tween.TRANS_ELASTIC)
+	ShakeService.shake(0.18, 0.16)
 	Engine.time_scale = 0.45
 	get_tree().create_timer(0.30, true, false, true).timeout.connect(func() -> void:
 		if this_fall == fall_generation:
@@ -646,8 +718,7 @@ func _celebrate_finish(point: Vector2) -> void:
 	_spawn_particles(point)
 	vector_panel.scale = Vector2(0.96, 1.04)
 	create_tween().tween_property(vector_panel, "scale", Vector2.ONE, UITheme.BOUNCE_DURATION).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	camera_shake_offset = Vector3(0.08, 0.0, 0.04)
-	create_tween().tween_property(self, "camera_shake_offset", Vector3.ZERO, 0.12).set_trans(Tween.TRANS_ELASTIC)
+	ShakeService.shake(0.08, 0.12)
 
 func _archive_attempt() -> void:
 	if attempt != null and attempt.positions.size() > 1:
