@@ -524,6 +524,7 @@ func _build_piece_bar(layer: CanvasLayer) -> void:
 		card.piece_kind = i if i <= TrackPieceData.Kind.FINISH else -2 if i == 5 else -1 if i == 6 else -(i - 4)
 		card.hotkey = 0 if i == 6 else i + 1 if i <= 5 else i
 		card.title = PIECE_NAMES[i]
+		card.tooltip_text = "%s · tecla %d" % [card.title, card.hotkey]
 		card.pressed.connect(_on_piece_selected.bind(i))
 		row.add_child(card)
 		card.custom_minimum_size = Vector2(103, 98)
