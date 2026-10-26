@@ -13,32 +13,16 @@ var smoke_particles: Array[CPUParticles3D] = []
 var visual_root: Node3D
 var visual_materials: Array[StandardMaterial3D] = []
 var fall_tween: Tween
+var wheel_spinners: Array[Node3D] = []
+var front_steering: Array[Node3D] = []
+var brake_lights: StandardMaterial3D
+var fall_meshes: Array[MeshInstance3D] = []
+var using_imported_model := false
 
 func _ready() -> void:
 	visual_root = Node3D.new()
 	add_child(visual_root)
-	var body := MeshInstance3D.new()
-	var box := BoxMesh.new()
-	box.size = Vector3(0.38, 0.22, 0.56)
-	body.mesh = box
-	body.position.y = 0.19
-	var material := StandardMaterial3D.new()
-	material.albedo_color = Color("67e5ff")
-	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	body.material_override = material
-	visual_root.add_child(body)
-	visual_materials.append(material)
-	var nose := MeshInstance3D.new()
-	var nose_box := BoxMesh.new()
-	nose_box.size = Vector3(0.2, 0.08, 0.1)
-	nose.mesh = nose_box
-	nose.position = Vector3(0.0, 0.2, -0.29)
-	var nose_material := StandardMaterial3D.new()
-	nose_material.albedo_color = Color("dae7f0")
-	nose_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	nose.material_override = nose_material
-	visual_root.add_child(nose)
-	visual_materials.append(nose_material)
+	_build_car_visual()
 	for side in [-1.0, 1.0]:
 		var emitter := Marker3D.new()
 		emitter.position = Vector3(side * 0.15, 0.055, 0.22)
@@ -67,6 +51,170 @@ func _ready() -> void:
 		smoke_particles.append(smoke)
 	_build_squeal()
 	visible = false
+
+func _build_car_visual() -> void:
+	using_imported_model = _build_imported_model()
+	if not using_imported_model:
+		_build_low_poly_visual()
+	_build_lights()
+	_collect_fall_meshes(visual_root)
+
+func _build_imported_model() -> bool:
+	const MODEL_PATH := "res://assets/cars/race.glb"
+	if not ResourceLoader.exists(MODEL_PATH):
+		return false
+	var packed := load(MODEL_PATH) as PackedScene
+	if packed == null:
+		return false
+	var model := packed.instantiate() as Node3D
+	if model == null:
+		return false
+	model.scale = Vector3.ONE * 0.32
+	model.rotation.y = PI
+	visual_root.add_child(model)
+	for name in ["wheel-front-left", "wheel-front-right", "wheel-back-left", "wheel-back-right"]:
+		var wheel := model.find_child(name, true, false) as Node3D
+		if wheel == null:
+			model.queue_free()
+			wheel_spinners.clear()
+			front_steering.clear()
+			return false
+		var parent := wheel.get_parent()
+		var location := wheel.position
+		parent.remove_child(wheel)
+		var steering_pivot := Node3D.new()
+		steering_pivot.position = location
+		parent.add_child(steering_pivot)
+		if name.begins_with("wheel-front"):
+			front_steering.append(steering_pivot)
+		var rolling := Node3D.new()
+		steering_pivot.add_child(rolling)
+		wheel.position = Vector3.ZERO
+		rolling.add_child(wheel)
+		wheel_spinners.append(rolling)
+	return true
+
+func _build_low_poly_visual() -> void:
+	var shell := MeshInstance3D.new()
+	shell.mesh = _shell_mesh()
+	var shell_material := _make_material(Color.WHITE)
+	shell_material.vertex_color_use_as_albedo = true
+	shell.material_override = shell_material
+	visual_root.add_child(shell)
+	var cabin := MeshInstance3D.new()
+	cabin.mesh = _cabin_mesh()
+	var glass_material := _make_material(Color.WHITE)
+	glass_material.vertex_color_use_as_albedo = true
+	glass_material.metallic = 0.35
+	cabin.material_override = glass_material
+	visual_root.add_child(cabin)
+	var tire_material := _make_material(Color("151b2c"))
+	var hub_material := _make_material(Color("dce8f4"))
+	var tire_mesh := CylinderMesh.new()
+	tire_mesh.top_radius = 0.095
+	tire_mesh.bottom_radius = 0.095
+	tire_mesh.height = 0.075
+	tire_mesh.radial_segments = 10
+	var hub_mesh := CylinderMesh.new()
+	hub_mesh.top_radius = 0.044
+	hub_mesh.bottom_radius = 0.044
+	hub_mesh.height = 0.081
+	hub_mesh.radial_segments = 8
+	for axle in range(2):
+		for side in [-1.0, 1.0]:
+			var steering_pivot := Node3D.new()
+			steering_pivot.position = Vector3(side * 0.21, 0.105, -0.25 if axle == 0 else 0.25)
+			visual_root.add_child(steering_pivot)
+			if axle == 0:
+				front_steering.append(steering_pivot)
+			var rolling := Node3D.new()
+			steering_pivot.add_child(rolling)
+			wheel_spinners.append(rolling)
+			for mesh_and_material in [[tire_mesh, tire_material], [hub_mesh, hub_material]]:
+				var wheel := MeshInstance3D.new()
+				wheel.mesh = mesh_and_material[0]
+				wheel.material_override = mesh_and_material[1]
+				wheel.rotation.z = PI * 0.5
+				rolling.add_child(wheel)
+
+func _build_lights() -> void:
+	var headlights := _make_material(Color("dffaff"), 2.2)
+	brake_lights = _make_material(Color("ff3e5d"), 1.1)
+	var lamp_mesh := SphereMesh.new()
+	lamp_mesh.radius = 0.05
+	lamp_mesh.height = 0.10
+	for side in [-1.0, 1.0]:
+		for front in [true, false]:
+			var lamp := MeshInstance3D.new()
+			lamp.mesh = lamp_mesh
+			lamp.material_override = headlights if front else brake_lights
+			lamp.position = Vector3(side * 0.105, 0.205, -0.385 if front else 0.37)
+			lamp.scale = Vector3(0.9, 0.5, 0.35)
+			visual_root.add_child(lamp)
+
+func _collect_fall_meshes(node: Node) -> void:
+	if node is MeshInstance3D:
+		fall_meshes.append(node)
+	for child in node.get_children():
+		_collect_fall_meshes(child)
+
+func _make_material(color: Color, glow: float = 0.0) -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.roughness = 0.35
+	if glow > 0.0:
+		material.emission_enabled = true
+		material.emission = color
+		material.emission_energy_multiplier = glow
+	visual_materials.append(material)
+	return material
+
+func _shell_mesh() -> ArrayMesh:
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var upper_left := PackedVector3Array([
+		Vector3(-0.12, 0.18, -0.40), Vector3(-0.20, 0.27, -0.27),
+		Vector3(-0.21, 0.28, 0.12), Vector3(-0.17, 0.23, 0.38)
+	])
+	var upper_right := PackedVector3Array([
+		Vector3(0.12, 0.18, -0.40), Vector3(0.20, 0.27, -0.27),
+		Vector3(0.21, 0.28, 0.12), Vector3(0.17, 0.23, 0.38)
+	])
+	for i in range(3):
+		var top_color := Color("77edff") if i == 0 else Color("54cee8") if i == 1 else Color("479ec9")
+		_add_face(tool, PackedVector3Array([upper_left[i], upper_right[i], upper_right[i + 1], upper_left[i + 1]]), top_color)
+		_add_face(tool, PackedVector3Array([upper_left[i], upper_left[i + 1], Vector3(upper_left[i + 1].x, 0.10, upper_left[i + 1].z), Vector3(upper_left[i].x, 0.10, upper_left[i].z)]), Color("21638f"))
+		_add_face(tool, PackedVector3Array([upper_right[i + 1], upper_right[i], Vector3(upper_right[i].x, 0.10, upper_right[i].z), Vector3(upper_right[i + 1].x, 0.10, upper_right[i + 1].z)]), Color("1c547f"))
+	_add_face(tool, PackedVector3Array([upper_left[0], upper_right[0], Vector3(0.12, 0.10, -0.40), Vector3(-0.12, 0.10, -0.40)]), Color("b8f9ff"))
+	_add_face(tool, PackedVector3Array([upper_right[3], upper_left[3], Vector3(-0.17, 0.10, 0.38), Vector3(0.17, 0.10, 0.38)]), Color("174d74"))
+	tool.generate_normals()
+	return tool.commit()
+
+func _cabin_mesh() -> ArrayMesh:
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var front_left := Vector3(-0.15, 0.275, -0.13)
+	var front_right := Vector3(0.15, 0.275, -0.13)
+	var back_left := Vector3(-0.15, 0.275, 0.19)
+	var back_right := Vector3(0.15, 0.275, 0.19)
+	var roof_front_left := Vector3(-0.105, 0.47, -0.02)
+	var roof_front_right := Vector3(0.105, 0.47, -0.02)
+	var roof_back_left := Vector3(-0.105, 0.45, 0.13)
+	var roof_back_right := Vector3(0.105, 0.45, 0.13)
+	_add_face(tool, PackedVector3Array([front_left, front_right, roof_front_right, roof_front_left]), Color("173d61"))
+	_add_face(tool, PackedVector3Array([back_right, back_left, roof_back_left, roof_back_right]), Color("173451"))
+	_add_face(tool, PackedVector3Array([front_left, roof_front_left, roof_back_left, back_left]), Color("245b7c"))
+	_add_face(tool, PackedVector3Array([roof_front_right, front_right, back_right, roof_back_right]), Color("245b7c"))
+	_add_face(tool, PackedVector3Array([roof_front_left, roof_front_right, roof_back_right, roof_back_left]), Color("b7edee"))
+	tool.generate_normals()
+	return tool.commit()
+
+func _add_face(tool: SurfaceTool, polygon: PackedVector3Array, color: Color) -> void:
+	for i in range(1, polygon.size() - 1):
+		for vertex in [polygon[0], polygon[i], polygon[i + 1]]:
+			tool.set_color(color)
+			tool.add_vertex(vertex)
 
 func _build_squeal() -> void:
 	# Chirrido provisional generado en memoria; el bucle evita usar assets externos.
@@ -99,10 +247,17 @@ func begin(points: PackedVector2Array) -> void:
 	visual_root.position = Vector3.ZERO
 	visual_root.rotation = Vector3.ZERO
 	visual_root.scale = Vector3.ONE
+	for wheel in wheel_spinners:
+		wheel.rotation = Vector3.ZERO
+	for pivot in front_steering:
+		pivot.rotation = Vector3.ZERO
+	brake_lights.emission_energy_multiplier = 1.1
 	for material in visual_materials:
 		var color := material.albedo_color
 		color.a = 1.0
 		material.albedo_color = color
+	for mesh in fall_meshes:
+		mesh.transparency = 0.0
 	squeal.stop()
 	squeal.volume_db = -45.0
 	active = true
@@ -123,6 +278,8 @@ func start_fall() -> void:
 	fall_tween.tween_property(visual_root, "scale", Vector3.ONE * 0.08, 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	for material in visual_materials:
 		fall_tween.tween_property(material, "albedo_color:a", 0.0, 0.5)
+	for mesh in fall_meshes:
+		fall_tween.tween_property(mesh, "transparency", 1.0, 0.5)
 
 func end_drive() -> void:
 	active = false
@@ -140,9 +297,24 @@ func _physics_process(delta: float) -> void:
 	var drifting := Input.is_key_pressed(KEY_SPACE)
 	physics.step(delta, float(throttle), brake, steering, drifting)
 	_update_pose()
+	_update_visuals(delta, steering, throttle)
 	_update_skid_feedback()
 	telemetry_updated.emit(physics)
 	physics_advanced.emit(physics, physics.is_braking)
+
+func _update_visuals(delta: float, steering: float, throttle: bool) -> void:
+	var forward := Vector2(sin(physics.heading), -cos(physics.heading))
+	var rolling_speed := physics.velocity.dot(forward)
+	for wheel in wheel_spinners:
+		wheel.rotation.x += rolling_speed / 0.095 * delta
+	var smooth := 1.0 - exp(-10.0 * delta)
+	for pivot in front_steering:
+		pivot.rotation.y = lerpf(pivot.rotation.y, steering * 0.42, smooth)
+	var target_roll := clampf(-physics.lateral_speed * 0.06 - steering * absf(rolling_speed) * 0.018, -0.14, 0.14)
+	var target_pitch := -0.085 if physics.is_braking else 0.025 if throttle else 0.0
+	visual_root.rotation.z = lerpf(visual_root.rotation.z, target_roll, smooth)
+	visual_root.rotation.x = lerpf(visual_root.rotation.x, target_pitch, smooth)
+	brake_lights.emission_energy_multiplier = lerpf(brake_lights.emission_energy_multiplier, 4.0 if physics.is_braking else 1.1, smooth)
 
 func _update_skid_feedback() -> void:
 	if physics.is_skidding:

@@ -32,7 +32,7 @@ version_control/autoload_on_startup=true
 [file_customization]
 
 folder_colors={
-"res://cars/": "red"
+"res://assets/cars/": "red"
 }
 
 [physics]
