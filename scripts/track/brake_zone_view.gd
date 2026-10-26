@@ -23,8 +23,7 @@ func show_zone(points: PackedVector2Array, from_fraction: float, to_fraction: fl
 		total += points[i - 1].distance_to(points[i])
 	var start_distance := total * clampf(from_fraction, 0.0, 1.0)
 	var end_distance := total * clampf(to_fraction, 0.0, 1.0)
-	var vertices := PackedVector3Array()
-	var indices := PackedInt32Array()
+	var samples := PackedVector2Array()
 	var traveled := 0.0
 	for i in range(1, points.size()):
 		var a := points[i - 1]
@@ -38,17 +37,27 @@ func show_zone(points: PackedVector2Array, from_fraction: float, to_fraction: fl
 		if leave > enter:
 			var p := a + segment * ((enter - traveled) / length)
 			var q := a + segment * ((leave - traveled) / length)
-			var side := Vector2(-segment.y, segment.x).normalized() * TrackPieceData.ROAD_HALF_WIDTH * 0.75
-			var base := vertices.size()
-			vertices.append(Vector3(p.x + side.x, 0.065, p.y + side.y))
-			vertices.append(Vector3(p.x - side.x, 0.065, p.y - side.y))
-			vertices.append(Vector3(q.x + side.x, 0.065, q.y + side.y))
-			vertices.append(Vector3(q.x - side.x, 0.065, q.y - side.y))
-			indices.append_array(PackedInt32Array([base, base + 1, base + 2, base + 1, base + 3, base + 2]))
+			if samples.is_empty() or samples[samples.size() - 1].distance_to(p) > 0.0001:
+				samples.append(p)
+			if samples[samples.size() - 1].distance_to(q) > 0.0001:
+				samples.append(q)
 		traveled += length
-	if vertices.is_empty():
+	if samples.size() < 2:
 		visible = false
 		return
+	var vertices := PackedVector3Array()
+	var indices := PackedInt32Array()
+	for i in range(samples.size()):
+		var before := samples[maxi(0, i - 1)]
+		var after := samples[mini(samples.size() - 1, i + 1)]
+		var tangent := (after - before).normalized()
+		var side := Vector2(-tangent.y, tangent.x) * TrackPieceData.ROAD_HALF_WIDTH * 0.75
+		var point := samples[i]
+		vertices.append(Vector3(point.x + side.x, 0.065, point.y + side.y))
+		vertices.append(Vector3(point.x - side.x, 0.065, point.y - side.y))
+		if i > 0:
+			var base := i * 2
+			indices.append_array(PackedInt32Array([base - 2, base - 1, base, base - 1, base + 1, base]))
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = vertices
