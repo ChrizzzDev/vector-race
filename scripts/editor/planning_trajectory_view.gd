@@ -3,20 +3,34 @@ extends Node3D
 
 var line: MeshInstance3D
 var seconds_root: Node3D
+var vectors_root: Node3D
+var numbers_root: Node3D
 var final_ghost: GhostCar
 var cyan_material: StandardMaterial3D
 var red_material: StandardMaterial3D
+var gold_material: StandardMaterial3D
+var teacher_mode := false
 
 func _ready() -> void:
 	line = MeshInstance3D.new()
 	add_child(line)
 	seconds_root = Node3D.new()
 	add_child(seconds_root)
+	vectors_root = Node3D.new()
+	add_child(vectors_root)
+	numbers_root = Node3D.new()
+	add_child(numbers_root)
 	final_ghost = GhostCar.new()
 	add_child(final_ghost)
 	cyan_material = _line_material(UITheme.CYAN)
 	red_material = _line_material(UITheme.error_color())
+	gold_material = _line_material(UITheme.GOLD)
 	visible = false
+
+func set_teacher_mode(enabled: bool) -> void:
+	teacher_mode = enabled
+	if numbers_root != null:
+		numbers_root.visible = enabled
 
 func show_prediction(result: Dictionary) -> void:
 	clear()
@@ -46,6 +60,24 @@ func show_prediction(result: Dictionary) -> void:
 		marker.position = Vector3(samples[i].x, 0.43, samples[i].y)
 		seconds_root.add_child(marker)
 		next_second += 1
+	for change in result.changes:
+		var index := int(change.index)
+		if index < 0 or index >= samples.size():
+			continue
+		var point := samples[index]
+		_draw_vector(point, change.velocity, UITheme.CYAN, cyan_material, "v", 0.16)
+		_draw_vector(point, change.acceleration, UITheme.GOLD, gold_material, "a", 0.12)
+		var numbers := Label3D.new()
+		var velocity: Vector2 = change.velocity
+		var acceleration: Vector2 = change.acceleration
+		numbers.text = "v=(%.2f, %.2f)  a=(%.2f, %.2f)" % [velocity.x, velocity.y, acceleration.x, acceleration.y]
+		numbers.font_size = 22
+		numbers.pixel_size = 0.006
+		numbers.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		numbers.modulate = UITheme.INK
+		numbers.position = Vector3(point.x, 0.67, point.y)
+		numbers_root.add_child(numbers)
+	numbers_root.visible = teacher_mode
 	var headings: PackedFloat32Array = result.headings
 	final_ghost.replay(PackedVector2Array([samples[0], samples[samples.size() - 1]]), PackedFloat32Array([headings[0], headings[headings.size() - 1]]))
 	final_ghost.advance()
@@ -60,6 +92,38 @@ func clear() -> void:
 		for child in seconds_root.get_children():
 			seconds_root.remove_child(child)
 			child.queue_free()
+	for root in [vectors_root, numbers_root]:
+		if root != null:
+			for child in root.get_children():
+				root.remove_child(child)
+				child.queue_free()
+
+func _draw_vector(point: Vector2, vector: Vector2, color: Color, material: Material, letter: String, factor: float) -> void:
+	if vector.length() < 0.01:
+		return
+	var length := minf(vector.length() * factor, 0.85)
+	var direction := vector.normalized()
+	var start := Vector3(point.x, 0.32, point.y)
+	var finish := start + Vector3(direction.x, 0.0, direction.y) * length
+	var side := Vector3(-direction.y, 0.0, direction.x) * 0.06
+	var back := Vector3(direction.x, 0.0, direction.y) * 0.11
+	var mesh := ImmediateMesh.new()
+	mesh.surface_begin(Mesh.PRIMITIVE_LINES, material)
+	for pair in [[start, finish], [finish, finish - back + side], [finish, finish - back - side]]:
+		mesh.surface_add_vertex(pair[0])
+		mesh.surface_add_vertex(pair[1])
+	mesh.surface_end()
+	var arrow := MeshInstance3D.new()
+	arrow.mesh = mesh
+	vectors_root.add_child(arrow)
+	var label := Label3D.new()
+	label.text = letter
+	label.font_size = 26
+	label.pixel_size = 0.006
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.modulate = color
+	label.position = finish + Vector3(0.0, 0.1, 0.0)
+	vectors_root.add_child(label)
 
 func _append_path(mesh: ImmediateMesh, samples: PackedVector2Array, from_index: int, to_index: int, material: Material) -> void:
 	if to_index <= from_index:

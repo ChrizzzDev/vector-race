@@ -5,6 +5,7 @@ signal prediction_submitted(point: Vector2)
 signal drive_requested
 signal back_requested
 signal blocks_changed(blocks: Array[Dictionary])
+signal teacher_mode_changed(enabled: bool)
 
 enum ControlKind { ACCELERATE, BRAKE, HOLD }
 
@@ -13,6 +14,7 @@ var result_label: Label
 var drive_button: Button
 var blocks_list: VBoxContainer
 var blocks: Array[Dictionary] = []
+var teacher_mode := false
 
 func _ready() -> void:
 	super._ready()
@@ -51,6 +53,13 @@ func _ready() -> void:
 	result_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	result_label.custom_minimum_size.y = 54
 	column.add_child(result_label)
+	var teacher_button := CheckButton.new()
+	teacher_button.text = "Modo profesor · vectores y valores"
+	teacher_button.toggled.connect(func(enabled: bool) -> void:
+		teacher_mode = enabled
+		teacher_mode_changed.emit(enabled)
+	)
+	column.add_child(teacher_button)
 	drive_button = Button.new()
 	drive_button.text = "Conducir con mi plan"
 	drive_button.pressed.connect(func() -> void: drive_requested.emit())

@@ -358,6 +358,7 @@ func _build_ui() -> void:
 	planning_panel.visible = false
 	planning_panel.prediction_submitted.connect(_on_prediction_submitted)
 	planning_panel.blocks_changed.connect(_on_plan_blocks_changed)
+	planning_panel.teacher_mode_changed.connect(planning_trajectory.set_teacher_mode)
 	planning_panel.drive_requested.connect(_drive_from_plan)
 	planning_panel.back_requested.connect(_cancel_planning)
 	_build_piece_bar(layer)
