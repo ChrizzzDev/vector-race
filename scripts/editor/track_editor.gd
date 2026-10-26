@@ -13,6 +13,8 @@ var ghost: TrackPieceView
 var pieces_root: Node3D
 var checkpoints_root: Node3D
 var checkpoint_ghost: CheckpointView
+var surfaces_root: Node3D
+var surface_ghost: SurfaceZoneView
 var editor_ground: MeshInstance3D
 var editor_platform: MeshInstance3D
 var editor_grid: MeshInstance3D
@@ -136,6 +138,11 @@ func _build_world() -> void:
 	checkpoint_ghost = CheckpointView.new()
 	add_child(checkpoint_ghost)
 	checkpoint_ghost.visible = false
+	surfaces_root = Node3D.new()
+	add_child(surfaces_root)
+	surface_ghost = SurfaceZoneView.new()
+	add_child(surface_ghost)
+	surface_ghost.visible = false
 	debug_overlay = TrackDebugOverlay.new()
 	debug_overlay.visible = false
 	add_child(debug_overlay)
@@ -749,6 +756,7 @@ func _inside(cell: Vector2i) -> bool:
 
 func _update_ghost() -> void:
 	checkpoint_ghost.visible = false
+	surface_ghost.visible = false
 	for child in ghost.get_children():
 		ghost.remove_child(child)
 		child.queue_free()
@@ -764,6 +772,11 @@ func _update_ghost() -> void:
 		return
 	if selected_kind <= -3:
 		ghost.visible = false
+		var host := _piece_at_cell(hovered_cell)
+		if host != null and not _has_surface(hovered_cell):
+			var kind := SurfaceZoneData.Kind.BOOST if selected_kind == -3 else SurfaceZoneData.Kind.OIL if selected_kind == -4 else SurfaceZoneData.Kind.SAND
+			surface_ghost.setup(SurfaceZoneData.new(kind, hovered_cell, selected_rotation), host, true)
+			surface_ghost.visible = true
 		return
 	var candidate := TrackPieceData.new(selected_kind, hovered_cell, selected_rotation)
 	ghost.visible = _inside(hovered_cell) and track.can_fit_piece(candidate)
@@ -851,20 +864,43 @@ func _place_checkpoint(cell: Vector2i) -> void:
 	_update_ghost()
 
 func _place_surface(cell: Vector2i) -> void:
-	if _piece_at_cell(cell) == null:
+	var host := _piece_at_cell(cell)
+	if host == null:
 		_invalid_action("Coloca la superficie sobre una celda de carretera.")
 		return
-	for zone in track.surface_zones:
-		if zone.cell == cell:
-			_invalid_action("Esta celda ya tiene una superficie. Bórrala primero.")
-			return
+	if _has_surface(cell):
+		_invalid_action("Esta celda ya tiene una superficie. Bórrala primero.")
+		return
 	var kind := SurfaceZoneData.Kind.BOOST if selected_kind == -3 else SurfaceZoneData.Kind.OIL if selected_kind == -4 else SurfaceZoneData.Kind.SAND
-	track.surface_zones.append(SurfaceZoneData.new(kind, cell, selected_rotation))
+	var zone := SurfaceZoneData.new(kind, cell, selected_rotation)
+	track.surface_zones.append(zone)
+	var view := SurfaceZoneView.new()
+	surfaces_root.add_child(view)
+	view.setup(zone, host)
+	view.land()
 	_spawn_particles(Vector2(cell) + Vector2.ONE * 0.5)
 	audio.pitch_scale = randf_range(0.95, 1.15)
 	audio.play()
 	_show_validation()
 	_update_ghost()
+
+func _has_surface(cell: Vector2i) -> bool:
+	for zone in track.surface_zones:
+		if zone.cell == cell:
+			return true
+	return false
+
+func _rebuild_surfaces() -> void:
+	for child in surfaces_root.get_children():
+		surfaces_root.remove_child(child)
+		child.queue_free()
+	for zone in track.surface_zones:
+		var host := _piece_at_cell(zone.cell)
+		if host == null:
+			continue
+		var view := SurfaceZoneView.new()
+		surfaces_root.add_child(view)
+		view.setup(zone, host)
 
 func _rebuild_checkpoints() -> void:
 	for child in checkpoints_root.get_children():
@@ -882,6 +918,7 @@ func _erase_piece(cell: Vector2i) -> void:
 	for index in range(track.surface_zones.size()):
 		if track.surface_zones[index].cell == cell:
 			track.surface_zones.remove_at(index)
+			_rebuild_surfaces()
 			_show_validation()
 			_update_ghost()
 			return
@@ -905,6 +942,7 @@ func _erase_piece(cell: Vector2i) -> void:
 				if zone_cell.x >= piece.cell.x and zone_cell.y >= piece.cell.y and zone_cell.x < piece.cell.x + piece.footprint() and zone_cell.y < piece.cell.y + piece.footprint():
 					track.surface_zones.remove_at(zone_index)
 			_rebuild_checkpoints()
+			_rebuild_surfaces()
 			debug_overlay.rebuild(track)
 			decorations.rebuild(track)
 			_forget_ghost()
@@ -945,6 +983,7 @@ func _refresh_views() -> void:
 		pieces_root.add_child(view)
 		view.setup(piece)
 	_rebuild_checkpoints()
+	_rebuild_surfaces()
 	debug_overlay.rebuild(track)
 	decorations.rebuild(track)
 	car.visible = false

@@ -71,6 +71,7 @@ func duplicate_track() -> TrackData:
 	for zone in surface_zones:
 		var zone_copy := SurfaceZoneData.new(zone.kind, zone.cell, zone.rotation)
 		zone_copy.pad_acceleration = zone.pad_acceleration
+		zone_copy.radius = zone.radius
 		zone_copy.pad_duration = zone.pad_duration
 		zone_copy.lateral_friction_factor = zone.lateral_friction_factor
 		zone_copy.brake_friction_factor = zone.brake_friction_factor
