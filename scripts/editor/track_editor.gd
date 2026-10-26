@@ -33,6 +33,9 @@ var last_shake_offset := Vector3.ZERO
 var ui_theme: Theme
 var editor_panel: PanelContainer
 var vector_panel: VectorPanel
+var hud_gauges: HudGauges
+var hud_home := Vector2.ZERO
+var hud_tween: Tween
 var planning_panel: PlanningPanel
 var status_label: Label
 var name_input: LineEdit
@@ -194,7 +197,15 @@ func _build_ui() -> void:
 	vector_panel.visible = false
 	vector_panel.exit_requested.connect(_exit_drive)
 	vector_panel.restart_requested.connect(_restart_attempt)
+	hud_gauges = HudGauges.new()
+	hud_gauges.theme = ui_theme
+	var viewport_size := get_viewport().get_visible_rect().size
+	hud_home = Vector2(viewport_size.x - 306.0, viewport_size.y - 254.0)
+	hud_gauges.position = hud_home
+	layer.add_child(hud_gauges)
+	hud_gauges.visible = false
 	race_car.telemetry_updated.connect(vector_panel.show_state)
+	race_car.telemetry_updated.connect(hud_gauges.show_state)
 	race_car.telemetry_updated.connect(vector_arrows.show_state)
 	race_car.physics_advanced.connect(_on_car_advanced)
 	planning_panel = PlanningPanel.new()
@@ -247,7 +258,17 @@ func _build_ui() -> void:
 	fall_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	fall_label.visible = false
 	layer.add_child(fall_label)
+	get_viewport().size_changed.connect(_layout_floating_ui)
 	call_deferred("_animate_piece_bar", true)
+
+func _layout_floating_ui() -> void:
+	var viewport_size := get_viewport().get_visible_rect().size
+	bottom_bar_home = Vector2((viewport_size.x - 780.0) * 0.5, viewport_size.y - 144.0)
+	hud_home = Vector2(viewport_size.x - 306.0, viewport_size.y - 254.0)
+	if bar_tween == null or not bar_tween.is_running():
+		bottom_bar.position = bottom_bar_home
+	if hud_tween == null or not hud_tween.is_running():
+		hud_gauges.position = hud_home
 
 func _build_piece_bar(layer: CanvasLayer) -> void:
 	bottom_bar = CutPanel.new()
@@ -282,12 +303,25 @@ func _animate_piece_bar(show: bool) -> void:
 	if not show:
 		bar_tween.finished.connect(func() -> void: bottom_bar.visible = false)
 
+func _animate_hud_gauges(show: bool) -> void:
+	if hud_tween != null and hud_tween.is_running():
+		hud_tween.kill()
+	hud_gauges.visible = true
+	hud_gauges.position = hud_home + Vector2(0, 30 if show else 0)
+	hud_gauges.modulate.a = 0.0 if show else 1.0
+	hud_tween = create_tween().set_parallel(true)
+	hud_tween.tween_property(hud_gauges, "position", hud_home if show else hud_home + Vector2(0, 30), UITheme.PANEL_DURATION).set_trans(Tween.TRANS_BACK if show else Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	hud_tween.tween_property(hud_gauges, "modulate:a", 1.0 if show else 0.0, UITheme.PANEL_DURATION)
+	if not show:
+		hud_tween.finished.connect(func() -> void: hud_gauges.visible = false)
+
 func _transition_panels(outgoing: Control, incoming: Control) -> void:
 	if panel_tween != null and panel_tween.is_running():
 		panel_tween.kill()
 	if overlay_tween != null and overlay_tween.is_running():
 		overlay_tween.kill()
 	_animate_piece_bar(incoming == editor_panel)
+	_animate_hud_gauges(incoming == vector_panel)
 	for panel in [editor_panel, planning_panel, vector_panel]:
 		if panel != outgoing and panel != incoming:
 			panel.visible = false

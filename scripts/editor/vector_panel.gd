@@ -5,8 +5,6 @@ signal exit_requested
 signal restart_requested
 
 var timer_label: Label
-var gauges: HudGauges
-var challenge: Label
 var medal_icons: Array[Label] = []
 var medal_lit := [false, false, false, false]
 var teacher_panel: PanelContainer
@@ -29,11 +27,6 @@ func _ready() -> void:
 	timer_label.add_theme_font_size_override("font_size", UITheme.TIMER_FONT_SIZE)
 	timer_label.add_theme_color_override("font_color", UITheme.GOLD)
 	column.add_child(timer_label)
-	gauges = HudGauges.new()
-	column.add_child(gauges)
-	challenge = Label.new()
-	challenge.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	column.add_child(challenge)
 	var medals_grid := GridContainer.new()
 	medals_grid.columns = 2
 	column.add_child(medals_grid)
@@ -45,10 +38,11 @@ func _ready() -> void:
 		medals_grid.add_child(icon)
 		icon.resized.connect(func() -> void: icon.pivot_offset = icon.size * 0.5)
 		medal_icons.append(icon)
-	var controls := Label.new()
-	controls.text = "W acelerar · S frenar/reversa · A/D girar\nEspacio derrapar · Tab modo profesor"
-	controls.add_theme_font_size_override("font_size", UITheme.SMALL_FONT_SIZE)
-	column.add_child(controls)
+	var teacher_button := Button.new()
+	teacher_button.text = "Modo profesor (Tab)"
+	teacher_button.focus_mode = Control.FOCUS_NONE
+	teacher_button.pressed.connect(toggle_teacher)
+	column.add_child(teacher_button)
 	teacher_panel = PanelContainer.new()
 	teacher_panel.visible = false
 	teacher_panel.add_theme_stylebox_override("panel", UITheme.make_inset_style())
@@ -73,7 +67,6 @@ func toggle_teacher() -> void:
 	teacher_panel.visible = not teacher_panel.visible
 
 func show_state(state: CarPhysics) -> void:
-	gauges.show_state(state)
 	var slip_text := "Espacio" if state.handbrake_skid else "agarre insuficiente" if state.is_skidding else "con agarre"
 	var drive_text := "pausa antes de reversa" if state.reverse_pause_remaining > 0.0 else "reversa" if state.reverse_engaged else "frenando" if state.is_braking else "avance"
 	telemetry.text = "p = (%.2f, %.2f) celdas\nv = (%.2f, %.2f) celdas/s\n|v| = %.2f celdas/s\na = (%.2f, %.2f) celdas/s²\n|a| = %.2f celdas/s²\nEstado: %s · %s\nDistancia de frenado ≈ %.2f celdas" % [
@@ -88,12 +81,10 @@ func show_attempt(attempt: RaceAttempt) -> void:
 	var seconds := int(attempt.elapsed) % 60
 	var centiseconds := int(floorf(attempt.elapsed * 100.0)) % 100
 	timer_label.text = "%02d:%02d.%02d" % [minutes, seconds, centiseconds]
-	challenge.text = "Límite %.1f s · Frenada %.0f–%.0f %%\nMeta %.2f ± %.2f celdas/s" % [
-		attempt.time_limit,
-		100.0 * attempt.zone_start / maxf(attempt.route_length, 0.001),
-		100.0 * attempt.zone_end / maxf(attempt.route_length, 0.001),
-		attempt.target_speed, attempt.speed_tolerance
-	]
+	medal_icons[0].tooltip_text = "Termina en %.1f s" % attempt.time_limit
+	medal_icons[1].tooltip_text = "No salgas de la pista"
+	medal_icons[2].tooltip_text = "Frena entre %.0f y %.0f %% del trayecto" % [100.0 * attempt.zone_start / maxf(attempt.route_length, 0.001), 100.0 * attempt.zone_end / maxf(attempt.route_length, 0.001)]
+	medal_icons[3].tooltip_text = "Llega a %.2f ± %.2f celdas/s" % [attempt.target_speed, attempt.speed_tolerance]
 	if attempt.finished:
 		var awards := attempt.medals()
 		_set_medal(0, awards.time)
