@@ -431,15 +431,17 @@ func _add_editor_action(title: String, accent: Color, action: Callable) -> void:
 	wrapper.add_child(button)
 	button.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	for state in ["normal", "hover", "pressed", "disabled"]:
-		var style := UITheme._button_style(UITheme.panel_color().lerp(accent, 0.22), accent)
+		var style := UITheme._button_style(UITheme.panel_color().lerp(accent, 0.58), accent)
 		if state == "hover":
-			style.bg_color = UITheme.panel_color().lerp(accent, 0.38)
+			style.bg_color = UITheme.panel_color().lerp(accent, 0.76)
 		elif state == "pressed":
 			style.bg_color = accent
 		elif state == "disabled":
 			style.bg_color = UITheme.BACKGROUND.lightened(0.08)
-			style.border_color = accent.darkened(0.55)
+			style.border_color = UITheme.muted_color().darkened(0.35)
 		button.add_theme_stylebox_override(state, style)
+	button.add_theme_color_override("font_color", UITheme.INK)
+	button.add_theme_color_override("font_hover_color", UITheme.INK)
 	button.add_theme_color_override("font_disabled_color", UITheme.muted_color())
 	var blocker := ColorRect.new()
 	blocker.color = Color.TRANSPARENT
