@@ -18,6 +18,11 @@ var planning_markers: PlanningMarkers
 var vector_arrows: WorldVectorArrows
 var planning_challenge: PlanningChallenge
 var attempt: RaceAttempt
+var road_limits := TrackRoadLimits.new()
+var best_progress := 0.0
+var falling := false
+var fall_generation := 0
+var fall_label: Label
 var previous_positions := PackedVector2Array()
 var previous_headings := PackedFloat32Array()
 var race_mode := false
@@ -198,6 +203,20 @@ func _build_ui() -> void:
 	layer.add_child(transition_overlay)
 	transition_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	transition_overlay.modulate.a = 0.0
+	fall_label = Label.new()
+	fall_label.theme = ui_theme
+	fall_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	fall_label.add_theme_color_override("font_color", UITheme.MAGENTA)
+	fall_label.add_theme_font_size_override("font_size", 48)
+	fall_label.anchor_left = 0.5
+	fall_label.anchor_right = 0.5
+	fall_label.offset_left = -300
+	fall_label.offset_right = 300
+	fall_label.offset_top = 90
+	fall_label.offset_bottom = 200
+	fall_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fall_label.visible = false
+	layer.add_child(fall_label)
 
 func _transition_panels(outgoing: Control, incoming: Control) -> void:
 	if panel_tween != null and panel_tween.is_running():
@@ -569,6 +588,7 @@ func _start_drive(source: Control = null) -> void:
 func _begin_attempt(points: PackedVector2Array) -> void:
 	attempt = RaceAttempt.new()
 	attempt.configure(points, track.brake_zone_start, track.brake_zone_end, track.medal_time_limit, track.target_finish_speed, track.finish_speed_tolerance)
+	road_limits.configure(track)
 	race_car.begin(points)
 	vector_arrows.show_state(race_car.physics)
 	attempt.record_start(race_car.physics)
@@ -576,15 +596,47 @@ func _begin_attempt(points: PackedVector2Array) -> void:
 	vector_panel.show_attempt(attempt)
 
 func _on_car_advanced(state: CarPhysics, braking: bool) -> void:
-	if not race_mode or attempt == null:
+	if not race_mode or attempt == null or falling:
 		return
-	attempt.observe(state, braking, 1.0 / float(Engine.physics_ticks_per_second))
+	attempt.observe(state, braking, 1.0 / float(Engine.physics_ticks_per_second), road_limits.distance_to_road(state.position))
 	ghost_car.advance()
 	vector_panel.show_attempt(attempt)
+	if not attempt.stayed_on_road:
+		_start_fall()
+		return
 	if attempt.finished:
 		race_car.end_drive()
 		ghost_car.stop()
 		_celebrate_finish(state.position)
+
+func _start_fall() -> void:
+	falling = true
+	fall_generation += 1
+	var this_fall := fall_generation
+	var was_close := attempt.route_length - attempt.progress <= 1.5 or (best_progress > 0.0 and attempt.progress >= best_progress - 0.35)
+	best_progress = maxf(best_progress, attempt.progress)
+	fall_label.text = "¡TE CAÍSTE!\nCASI · nuevo récord" if was_close and attempt.progress >= best_progress else "¡TE CAÍSTE!\nCASI" if was_close else "¡TE CAÍSTE!"
+	fall_label.visible = true
+	fall_label.pivot_offset = fall_label.size * 0.5
+	fall_label.scale = Vector2.ONE * 0.68
+	fall_label.modulate.a = 0.0
+	var pop := create_tween().set_parallel(true)
+	pop.tween_property(fall_label, "scale", Vector2.ONE, UITheme.BOUNCE_DURATION).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	pop.tween_property(fall_label, "modulate:a", 1.0, 0.08)
+	race_car.start_fall()
+	ghost_car.stop()
+	vector_arrows.visible = false
+	camera_shake_offset = Vector3(0.17, 0.0, 0.12)
+	create_tween().tween_property(self, "camera_shake_offset", Vector3.ZERO, 0.16).set_trans(Tween.TRANS_ELASTIC)
+	Engine.time_scale = 0.45
+	get_tree().create_timer(0.30, true, false, true).timeout.connect(func() -> void:
+		if this_fall == fall_generation:
+			Engine.time_scale = 1.0
+	)
+	get_tree().create_timer(0.70, true, false, true).timeout.connect(func() -> void:
+		if this_fall == fall_generation and race_mode and falling:
+			_restart_attempt()
+	)
 
 func _celebrate_finish(point: Vector2) -> void:
 	var awards := attempt.medals()
@@ -605,6 +657,11 @@ func _archive_attempt() -> void:
 func _restart_attempt() -> void:
 	if not race_mode:
 		return
+	falling = false
+	fall_generation += 1
+	Engine.time_scale = 1.0
+	fall_label.visible = false
+	vector_arrows.visible = true
 	_archive_attempt()
 	race_car.end_drive()
 	var result := TrackValidator.validate(track)
@@ -615,8 +672,13 @@ func _forget_ghost() -> void:
 	previous_headings.clear()
 	ghost_car.stop()
 	planning_markers.clear()
+	best_progress = 0.0
 
 func _exit_drive() -> void:
+	falling = false
+	fall_generation += 1
+	Engine.time_scale = 1.0
+	fall_label.visible = false
 	_archive_attempt()
 	race_car.end_drive()
 	ghost_car.stop()

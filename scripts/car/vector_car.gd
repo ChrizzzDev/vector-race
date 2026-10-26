@@ -10,8 +10,13 @@ var active := false
 var squeal: AudioStreamPlayer
 var smoke_emitters: Array[Marker3D] = []
 var smoke_particles: Array[CPUParticles3D] = []
+var visual_root: Node3D
+var visual_materials: Array[StandardMaterial3D] = []
+var fall_tween: Tween
 
 func _ready() -> void:
+	visual_root = Node3D.new()
+	add_child(visual_root)
 	var body := MeshInstance3D.new()
 	var box := BoxMesh.new()
 	box.size = Vector3(0.38, 0.22, 0.56)
@@ -19,14 +24,21 @@ func _ready() -> void:
 	body.position.y = 0.19
 	var material := StandardMaterial3D.new()
 	material.albedo_color = Color("67e5ff")
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	body.material_override = material
-	add_child(body)
+	visual_root.add_child(body)
+	visual_materials.append(material)
 	var nose := MeshInstance3D.new()
 	var nose_box := BoxMesh.new()
 	nose_box.size = Vector3(0.2, 0.08, 0.1)
 	nose.mesh = nose_box
 	nose.position = Vector3(0.0, 0.2, -0.29)
-	add_child(nose)
+	var nose_material := StandardMaterial3D.new()
+	nose_material.albedo_color = Color("dae7f0")
+	nose_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	nose.material_override = nose_material
+	visual_root.add_child(nose)
+	visual_materials.append(nose_material)
 	for side in [-1.0, 1.0]:
 		var emitter := Marker3D.new()
 		emitter.position = Vector3(side * 0.15, 0.055, 0.22)
@@ -82,12 +94,35 @@ func begin(points: PackedVector2Array) -> void:
 		return
 	var direction := (points[1] - points[0]).normalized()
 	physics.reset(points[0], atan2(direction.x, -direction.y))
+	if fall_tween != null and fall_tween.is_running():
+		fall_tween.kill()
+	visual_root.position = Vector3.ZERO
+	visual_root.rotation = Vector3.ZERO
+	visual_root.scale = Vector3.ONE
+	for material in visual_materials:
+		var color := material.albedo_color
+		color.a = 1.0
+		material.albedo_color = color
 	squeal.stop()
 	squeal.volume_db = -45.0
 	active = true
 	visible = true
 	_update_pose()
 	telemetry_updated.emit(physics)
+
+func start_fall() -> void:
+	active = false
+	squeal.stop()
+	for smoke in smoke_particles:
+		smoke.emitting = false
+	if fall_tween != null and fall_tween.is_running():
+		fall_tween.kill()
+	fall_tween = create_tween().set_parallel(true)
+	fall_tween.tween_property(visual_root, "position:y", -2.8, 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	fall_tween.tween_property(visual_root, "rotation", Vector3(0.3, 0.0, 0.5), 0.5).set_trans(Tween.TRANS_SINE)
+	fall_tween.tween_property(visual_root, "scale", Vector3.ONE * 0.08, 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	for material in visual_materials:
+		fall_tween.tween_property(material, "albedo_color:a", 0.0, 0.5)
 
 func end_drive() -> void:
 	active = false

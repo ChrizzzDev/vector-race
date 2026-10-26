@@ -19,6 +19,7 @@ var finished := false
 var finish_speed := 0.0
 var progress := 0.0
 var distance_to_road := 0.0
+var outside_time := 0.0
 var positions := PackedVector2Array()
 var headings := PackedFloat32Array()
 
@@ -39,6 +40,7 @@ func configure(points: PackedVector2Array, start_fraction: float, end_fraction: 
 	finish_speed = 0.0
 	progress = 0.0
 	distance_to_road = 0.0
+	outside_time = 0.0
 	positions.clear()
 	headings.clear()
 
@@ -46,7 +48,7 @@ func record_start(state: CarPhysics) -> void:
 	positions.append(state.position)
 	headings.append(state.heading)
 
-func observe(state: CarPhysics, braking: bool, dt: float) -> void:
+func observe(state: CarPhysics, braking: bool, dt: float, road_distance: float = -1.0) -> void:
 	if finished or route.size() < 2:
 		return
 	elapsed += dt
@@ -55,8 +57,12 @@ func observe(state: CarPhysics, braking: bool, dt: float) -> void:
 	var old_progress := progress
 	var nearest := _nearest_point(state.position)
 	progress = nearest.x
-	distance_to_road = nearest.y
-	if distance_to_road > ROAD_HALF_WIDTH:
+	distance_to_road = road_distance if road_distance >= 0.0 else nearest.y
+	if distance_to_road > ROAD_HALF_WIDTH + TrackRoadLimits.MARGIN:
+		outside_time += dt
+	else:
+		outside_time = 0.0
+	if outside_time >= TrackRoadLimits.COYOTE_SECONDS:
 		stayed_on_road = false
 	if braking and state.velocity.length() > 0.4 and progress >= zone_start and progress <= zone_end and distance_to_road <= ROAD_HALF_WIDTH:
 		braked_in_zone = true
