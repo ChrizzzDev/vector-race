@@ -27,6 +27,8 @@ var planning_markers: PlanningMarkers
 var vector_arrows: WorldVectorArrows
 var planning_challenge: PlanningChallenge
 var attempt: RaceAttempt
+var race_checkpoints: Array[Dictionary] = []
+var next_checkpoint_index := 0
 var road_limits := TrackRoadLimits.new()
 var best_progress := 0.0
 var falling := false
@@ -1069,10 +1071,12 @@ func _start_drive(source: Control = null) -> void:
 	vector_arrows.visible = true
 	_transition_panels(source if source != null else editor_panel, vector_panel)
 	ghost.visible = false
+	race_checkpoints = result.checkpoints
 	_begin_attempt(result.points)
 
 func _begin_attempt(points: PackedVector2Array) -> void:
 	closest_brake_gap = INF
+	next_checkpoint_index = 0
 	last_brake_shake_msec = 0
 	finish_label.visible = false
 	near_miss_label.visible = false
@@ -1088,7 +1092,14 @@ func _begin_attempt(points: PackedVector2Array) -> void:
 func _on_car_advanced(state: CarPhysics, braking: bool) -> void:
 	if not race_mode or attempt == null or falling:
 		return
+	var previous_progress := attempt.progress
 	attempt.observe(state, braking, 1.0 / float(Engine.physics_ticks_per_second), road_limits.distance_to_road(state.position))
+	while next_checkpoint_index < race_checkpoints.size():
+		var checkpoint: Dictionary = race_checkpoints[next_checkpoint_index]
+		if previous_progress >= checkpoint.progress or attempt.progress < checkpoint.progress or attempt.distance_to_road > TrackPieceData.ROAD_HALF_WIDTH:
+			break
+		_activate_checkpoint(checkpoint)
+		next_checkpoint_index += 1
 	if braking and state.velocity.length() > 0.4:
 		closest_brake_gap = minf(closest_brake_gap, maxf(maxf(attempt.zone_start - attempt.progress, attempt.progress - attempt.zone_end), 0.0))
 		var now := Time.get_ticks_msec()
@@ -1104,6 +1115,15 @@ func _on_car_advanced(state: CarPhysics, braking: bool) -> void:
 		race_car.end_drive()
 		ghost_car.stop()
 		_celebrate_finish(state.position)
+
+func _activate_checkpoint(checkpoint: Dictionary) -> void:
+	var data: CheckpointData = checkpoint.data
+	attempt.time_limit += data.bonus_seconds
+	vector_panel.show_checkpoint_bonus(data.bonus_seconds)
+	for view in checkpoints_root.get_children():
+		if (view as CheckpointView).host_cell == data.host_cell:
+			(view as CheckpointView).activate()
+			break
 
 func _start_fall() -> void:
 	falling = true
