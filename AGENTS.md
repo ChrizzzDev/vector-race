@@ -1,0 +1,44 @@
+# Guía del proyecto VectorRace
+
+Lee este archivo al empezar cada sesión de trabajo en el repositorio.
+
+## Estructura
+
+- `scenes/main.tscn`: escena de entrada; `scripts/editor/track_editor.gd` construye el mundo y la interfaz.
+- `scripts/editor/`: editor de pistas, tarjetas, paneles del HUD, visuales de carretera, decoración, fondo `MountainBackdrop`, vista de checkpoints y zonas.
+- `scripts/track/`: datos de pista y piezas, validación, límites de carretera, zonas de superficie, checkpoints y zona de frenado.
+- `scripts/car/`: `CarPhysics` contiene la física base; `VectorCar` la usa durante la conducción; `RaceAttempt` registra intentos y calcula medallas; `PlanningChallenge` prepara el reto de planeación.
+- `scripts/preview/`: coche de vista previa del editor.
+- `tracks/`: pistas de ejemplo en recursos `.tres`.
+- `assets/`: kit visual, coches y recursos gráficos.
+
+## Sistemas
+
+- **Editor:** coloca, borra, rota y visualiza piezas; guarda y carga pistas; presenta acciones y herramientas.
+- **Pistas:** `TrackData` guarda cuadrícula, piezas y objetivos; `TrackValidator` comprueba una ruta continua de salida a meta.
+- **Física:** `CarPhysics.step()` integra posición, velocidad y aceleración; superficies modifican fuerzas mediante sus parámetros existentes.
+- **Medallas:** `RaceAttempt` evalúa tiempo, permanencia en carretera, frenado en zona y velocidad de llegada.
+- **Checkpoints:** datos y vistas de hitos; el editor lleva el orden, los bonos y la reaparición de práctica.
+- **Zonas:** impulso, aceite y arena se guardan en `SurfaceZoneData` y afectan el coche al contacto.
+- **HUD:** `UITheme`, paneles y tarjetas muestran estado, vectores, telemetría, medallas y controles.
+- **Fondo:** `MountainBackdrop` genera cielo, terreno y nubes alrededor de la plataforma.
+
+## Reglas de trabajo
+
+- No tocar física base ni lógica de medallas sin avisar expresamente.
+- Preferir GDScript tipado y funciones pequeñas y simples.
+- No añadir plugins.
+- Hacer un commit claro por cada punto solicitado. Ejecutar el proyecto sin errores antes de pasar al siguiente punto.
+- No incluir archivos ajenos o no rastreados en los commits.
+
+## Cómo probar
+
+- Ejecutar la escena: `/home/ttomer/.local/share/bin/Godot.x86_64 --path .`.
+- Comprobar errores de arranque: `/home/ttomer/.local/share/bin/Godot.x86_64 --headless --path . --quit-after 5`.
+- Las pruebas de humo están en `scripts/**/**_smoke.gd` y se pueden ejecutar con `--headless --path . --script res://ruta/al_smoke.gd`.
+- Para el layout, probar ventanas de 1280×720 y 1920×1080; comprobar barra superior, acciones, barra inferior y encuadre de pista.
+
+## Decisiones tomadas
+
+- En una pista vacía, la cámara muestra la cuadrícula inicial para permitir colocar la primera pieza; con piezas, encuadra su contenido.
+- Los atajos numéricos del editor siguen el orden visible de las tarjetas: 1–6 piezas, 7–9 zonas y 0 Borrar.
