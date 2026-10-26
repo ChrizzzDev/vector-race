@@ -1,0 +1,52 @@
+class_name TrackPieceData
+extends Resource
+
+enum Kind { STRAIGHT, CORNER, WIDE_CORNER, START, FINISH }
+const ROAD_HALF_WIDTH := 0.45
+
+@export var kind: Kind = Kind.STRAIGHT
+@export var cell := Vector2i.ZERO
+@export_range(0, 3) var rotation: int = 0
+
+func _init(p_kind: Kind = Kind.STRAIGHT, p_cell: Vector2i = Vector2i.ZERO, p_rotation: int = 0) -> void:
+	kind = p_kind
+	cell = p_cell
+	rotation = posmod(p_rotation, 4)
+
+func footprint() -> int:
+	return 2 if kind == Kind.WIDE_CORNER else 1
+
+func center() -> Vector2:
+	var half := float(footprint()) * 0.5
+	return Vector2(cell) + Vector2(half, half)
+
+func curve() -> Curve2D:
+	# La física futura usará estos puntos 2D; la vista usa (x, 0, y).
+	var result := Curve2D.new()
+	result.bake_interval = 0.05
+	var local_points: Array[Vector2] = []
+	match kind:
+		Kind.STRAIGHT:
+			local_points = [Vector2(0.0, 0.5), Vector2(0.0, -0.5)]
+		Kind.START:
+			local_points = [Vector2.ZERO, Vector2(0.0, -0.5)]
+		Kind.FINISH:
+			local_points = [Vector2(0.0, 0.5), Vector2.ZERO]
+		Kind.CORNER, Kind.WIDE_CORNER:
+			# La curva 2×2 entra y sale por el centro de una celda del borde.
+			var radius := 1.5 if kind == Kind.WIDE_CORNER else 0.5
+			var arc_center := Vector2(1.0, -1.0) if kind == Kind.WIDE_CORNER else Vector2(0.5, -0.5)
+			for i in range(17):
+				var angle := PI - float(i) * PI / 32.0
+				local_points.append(arc_center + Vector2(cos(angle), sin(angle)) * radius)
+	for point in local_points:
+		result.add_point(center() + point.rotated(float(rotation) * PI * 0.5))
+	return result
+
+func ports() -> Array[Vector2]:
+	var path := curve()
+	if kind == Kind.START:
+		return [path.get_point_position(1)]
+	if kind == Kind.FINISH:
+		return [path.get_point_position(0)]
+	return [path.get_point_position(0), path.get_point_position(path.point_count - 1)]

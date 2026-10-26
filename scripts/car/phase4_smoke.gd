@@ -1,0 +1,59 @@
+extends SceneTree
+
+# Ejecutar con: Godot --headless --path . --script res://scripts/car/phase4_smoke.gd
+func _initialize() -> void:
+	var track := load("res://tracks/primer_tramo.tres") as TrackData
+	var route: PackedVector2Array = TrackValidator.validate(track).points
+	var challenge := PlanningChallenge.new()
+	if not challenge.configure(route, track.brake_zone_start, track.planning_speed):
+		_fail("No se pudo construir el ejercicio")
+		return
+	var expected_distance := track.planning_speed * track.planning_speed / (2.0 * CarPhysics.BRAKE_DECEL)
+	if absf(challenge.stopping_distance - expected_distance) > 0.0001 or challenge.error_to(challenge.stopping_point) > 0.0001:
+		_fail("El cálculo de la parada no coincide con d = v²/(2a)")
+		return
+	var physics := CarPhysics.new()
+	var direction := challenge.initial_velocity.normalized()
+	physics.reset(challenge.initial_position, atan2(direction.x, -direction.y))
+	physics.velocity = challenge.initial_velocity
+	for i in range(240):
+		physics.step(1.0 / 60.0, 0.0, true, 0.0, false)
+		if physics.velocity == Vector2.ZERO:
+			break
+	if physics.velocity != Vector2.ZERO or physics.position.distance_to(challenge.stopping_point) > 0.001:
+		_fail("La predicción y la física del coche no se detienen en el mismo punto")
+		return
+	var scene := load("res://scenes/main.tscn") as PackedScene
+	var editor := scene.instantiate()
+	root.add_child(editor)
+	call_deferred("_check_scene", editor)
+
+func _check_scene(editor: Node) -> void:
+	editor.call("_load_track", "res://tracks/primer_tramo.tres")
+	editor.call("_start_planning")
+	var panel := editor.get("planning_panel") as PlanningPanel
+	var markers := editor.get("planning_markers") as PlanningMarkers
+	if not editor.get("planning_mode") or not panel.visible or not markers.initial_marker.visible:
+		_fail("No se abrió el modo de planeación")
+		return
+	var challenge := editor.get("planning_challenge") as PlanningChallenge
+	editor.call("_on_prediction_submitted", challenge.initial_position)
+	if panel.drive_button.disabled or not markers.guess_marker.visible or not markers.answer_marker.visible:
+		_fail("La respuesta no reveló las marcas ni habilitó la carrera")
+		return
+	editor.call("_drive_from_plan")
+	if not editor.get("race_mode") or not markers.visible:
+		_fail("La carrera no conservó las marcas del plan")
+		return
+	editor.call("_exit_drive")
+	if markers.visible or editor.get("race_mode"):
+		_fail("Las marcas no se limpiaron al volver al editor")
+		return
+	editor.queue_free()
+	await create_timer(0.6).timeout
+	print("OK: predicción vectorial, física y flujo de planeación")
+	quit(0)
+
+func _fail(message: String) -> void:
+	printerr("FALLO: ", message)
+	quit(1)

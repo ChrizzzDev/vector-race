@@ -1,0 +1,6 @@
+[gd_scene format=3 uid="uid://dxl2dtcwm6800"]
+
+[ext_resource type="Script" uid="uid://cy2v8jutv2pbo" path="res://scripts/editor/track_editor.gd" id="1_editor"]
+
+[node name="VectorRace" type="Node3D" unique_id=2052145985]
+script = ExtResource("1_editor")
