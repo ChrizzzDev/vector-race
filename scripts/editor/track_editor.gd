@@ -152,7 +152,8 @@ func _build_ui() -> void:
 	editor_panel = CutPanel.new()
 	editor_panel.theme = ui_theme
 	editor_panel.position = Vector2(16, 16)
-	editor_panel.custom_minimum_size = Vector2(310, minf(get_viewport().get_visible_rect().size.y - 176.0, 500.0))
+	editor_panel.custom_minimum_size = Vector2(262, maxf(260.0, minf(get_viewport().get_visible_rect().size.y - 176.0, 500.0)))
+	editor_panel.size = editor_panel.custom_minimum_size
 	layer.add_child(editor_panel)
 	var editor_scroll := ScrollContainer.new()
 	editor_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -162,14 +163,19 @@ func _build_ui() -> void:
 	column.add_theme_constant_override("separation", 7)
 	editor_scroll.add_child(column)
 	var heading := Label.new()
-	heading.text = "VECTOR RACE · EDITOR"
+	heading.text = "VECTOR RACE"
 	column.add_child(heading)
+	var subheading := Label.new()
+	subheading.text = "EDITOR DE PISTAS · F3: GUÍAS"
+	subheading.add_theme_font_size_override("font_size", 12)
+	column.add_child(subheading)
 	var rotate_button := Button.new()
 	rotate_button.text = "Rotar pieza (R)"
 	rotate_button.pressed.connect(_rotate_piece)
 	column.add_child(rotate_button)
 	var hint := Label.new()
-	hint.text = "Clic: colocar · Derecho: borrar\n1–6: pieza o borrar · R: rotar"
+	hint.text = "Clic: colocar · Derecho: borrar\n1–6: pieza · R: rotar"
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	column.add_child(hint)
 	var motion_label := Label.new()
 	motion_label.text = "Vibración de cámara"
@@ -181,42 +187,44 @@ func _build_ui() -> void:
 	shake_mode_select.select(ShakeService.mode)
 	shake_mode_select.item_selected.connect(func(index: int) -> void: ShakeService.set_mode(index))
 	column.add_child(shake_mode_select)
-	var separator := HSeparator.new()
-	column.add_child(separator)
+	var file_section := _add_editor_section(column, "Archivo", false)
 	name_input = LineEdit.new()
 	name_input.text = "mi_pista"
 	name_input.placeholder_text = "Nombre de la pista"
-	column.add_child(name_input)
+	file_section.add_child(name_input)
 	var save_button := Button.new()
 	save_button.text = "Guardar .tres"
 	save_button.pressed.connect(_save_track)
-	column.add_child(save_button)
+	file_section.add_child(save_button)
 	var load_button := Button.new()
 	load_button.text = "Cargar mi pista"
 	load_button.pressed.connect(_load_user_track)
-	column.add_child(load_button)
+	file_section.add_child(load_button)
+	var preset_section := _add_editor_section(column, "Pistas predefinidas", false)
 	preset_select = OptionButton.new()
-	column.add_child(preset_select)
+	preset_section.add_child(preset_select)
 	var preset_button := Button.new()
 	preset_button.text = "Cargar predefinida"
 	preset_button.pressed.connect(_load_preset)
-	column.add_child(preset_button)
+	preset_section.add_child(preset_button)
+	var test_section := _add_editor_section(column, "Probar", true)
 	var play_button := Button.new()
 	play_button.text = "Probar recorrido"
 	play_button.pressed.connect(_preview_route)
-	column.add_child(play_button)
+	test_section.add_child(play_button)
 	var drive_button := Button.new()
 	drive_button.text = "Conducir directo"
 	drive_button.pressed.connect(_start_direct_drive)
-	column.add_child(drive_button)
+	test_section.add_child(drive_button)
 	var plan_button := Button.new()
 	plan_button.text = "Planear y conducir"
 	plan_button.pressed.connect(_start_planning)
-	column.add_child(plan_button)
+	test_section.add_child(plan_button)
 	status_label = Label.new()
 	status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	status_label.custom_minimum_size.y = 58
+	status_label.custom_minimum_size.y = 72
 	column.add_child(status_label)
+	editor_scroll.set_deferred("scroll_vertical", 0)
 	_show_validation()
 	vector_panel = VectorPanel.new()
 	vector_panel.theme = ui_theme
@@ -288,8 +296,25 @@ func _build_ui() -> void:
 	get_viewport().size_changed.connect(_layout_floating_ui)
 	call_deferred("_animate_piece_bar", true)
 
+func _add_editor_section(column: VBoxContainer, title: String, expanded: bool) -> VBoxContainer:
+	var header := Button.new()
+	header.text = ("▾ " if expanded else "▸ ") + title
+	header.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	column.add_child(header)
+	var content := VBoxContainer.new()
+	content.visible = expanded
+	content.add_theme_constant_override("separation", 6)
+	column.add_child(content)
+	header.pressed.connect(func() -> void:
+		content.visible = not content.visible
+		header.text = ("▾ " if content.visible else "▸ ") + title
+	)
+	return content
+
 func _layout_floating_ui() -> void:
 	var viewport_size := get_viewport().get_visible_rect().size
+	editor_panel.custom_minimum_size.y = maxf(260.0, minf(viewport_size.y - 176.0, 500.0))
+	editor_panel.size.y = editor_panel.custom_minimum_size.y
 	bottom_bar_home = Vector2((viewport_size.x - 780.0) * 0.5, viewport_size.y - 144.0)
 	hud_home = Vector2(viewport_size.x - 306.0, viewport_size.y - 254.0)
 	if bar_tween == null or not bar_tween.is_running():
@@ -436,17 +461,33 @@ func _process(delta: float) -> void:
 
 func _update_camera(delta: float) -> void:
 	var focus := Vector3(6.0, 0.0, 4.5)
-	var desired_size := 13.0
+	var desired_size := _editor_camera_size()
 	if race_mode:
 		focus = Vector3(race_car.physics.position.x, 0.0, race_car.physics.position.y)
 		desired_size = _track_camera_size() + minf(race_car.physics.velocity.length() * 0.18, 1.5)
 	elif planning_mode and planning_challenge != null:
 		focus = Vector3(planning_challenge.initial_position.x, 0.0, planning_challenge.initial_position.y)
 		desired_size = _track_camera_size()
+	else:
+		var viewport_size := get_viewport().get_visible_rect().size
+		var free_center := Vector2((294.0 + viewport_size.x - 16.0) * 0.5, (16.0 + viewport_size.y - 144.0) * 0.5)
+		var shift := free_center - viewport_size * 0.5
+		focus -= camera.global_transform.basis.x * (shift.x * desired_size / viewport_size.y)
+		focus += camera.global_transform.basis.y * (shift.y * desired_size / viewport_size.y)
 	var blend := 1.0 - exp(-6.0 * delta)
 	camera.position = (camera.position - last_shake_offset).lerp(focus + camera_offset, blend) + ShakeService.offset
 	last_shake_offset = ShakeService.offset
 	camera.size = lerpf(camera.size, desired_size, blend)
+
+func _editor_camera_size() -> float:
+	var viewport_size := get_viewport().get_visible_rect().size
+	var free_width := maxf(viewport_size.x - 310.0, 320.0)
+	var free_height := maxf(viewport_size.y - 160.0, 240.0)
+	var right := camera.global_transform.basis.x
+	var up := camera.global_transform.basis.y
+	var projected_width := absf(right.x) * TrackValidator.WIDTH + absf(right.z) * TrackValidator.HEIGHT
+	var projected_height := absf(up.x) * TrackValidator.WIDTH + absf(up.z) * TrackValidator.HEIGHT
+	return maxf((projected_width + 1.2) * viewport_size.y / free_width, (projected_height + 1.2) * viewport_size.y / free_height)
 
 func _track_camera_size() -> float:
 	if track.pieces.is_empty():
