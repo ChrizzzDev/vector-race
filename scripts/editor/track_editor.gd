@@ -237,7 +237,7 @@ func _build_ui() -> void:
 	hud_gauges = HudGauges.new()
 	hud_gauges.theme = ui_theme
 	var viewport_size := get_viewport().get_visible_rect().size
-	hud_home = Vector2(viewport_size.x - 306.0, viewport_size.y - 254.0)
+	hud_home = Vector2(viewport_size.x - 356.0, viewport_size.y - 254.0)
 	hud_gauges.position = hud_home
 	layer.add_child(hud_gauges)
 	hud_gauges.visible = false
@@ -318,7 +318,7 @@ func _layout_floating_ui() -> void:
 	editor_panel.custom_minimum_size.y = maxf(260.0, minf(viewport_size.y - 176.0, 500.0))
 	editor_panel.size.y = editor_panel.custom_minimum_size.y
 	bottom_bar_home = Vector2((viewport_size.x - 780.0) * 0.5, viewport_size.y - 144.0)
-	hud_home = Vector2(viewport_size.x - 306.0, viewport_size.y - 254.0)
+	hud_home = Vector2(viewport_size.x - 356.0, viewport_size.y - 254.0)
 	if bar_tween == null or not bar_tween.is_running():
 		bottom_bar.position = bottom_bar_home
 	if hud_tween == null or not hud_tween.is_running():

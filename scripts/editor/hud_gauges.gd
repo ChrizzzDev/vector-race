@@ -7,7 +7,7 @@ var shown_speed := 0.0
 var shown_acceleration := 0.0
 
 func _ready() -> void:
-	custom_minimum_size = Vector2(286, 234)
+	custom_minimum_size = Vector2(340, 234)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 func show_state(state: CarPhysics) -> void:
@@ -50,4 +50,4 @@ func _draw() -> void:
 		draw_rect(fill, UITheme.MAGENTA)
 	var font := get_theme_default_font()
 	draw_string(font, Vector2(45, 220), "VELOCIDAD", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, UITheme.CYAN)
-	draw_string(font, Vector2(204, 220), "a", HORIZONTAL_ALIGNMENT_LEFT, -1, 19, UITheme.MAGENTA)
+	draw_string(font, Vector2(183, 220), "ACELERACIÓN", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, UITheme.MAGENTA)
