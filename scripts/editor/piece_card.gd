@@ -41,19 +41,28 @@ func _draw() -> void:
 	draw_string(font, Vector2(8, 89), title, HORIZONTAL_ALIGNMENT_CENTER, int(size.x - 16), 13, UITheme.INK)
 
 func _draw_path_icon() -> void:
-	var path := TrackPieceData.new(piece_kind, Vector2i.ZERO).curve()
-	var minimum := Vector2(INF, INF)
-	var maximum := Vector2(-INF, -INF)
-	for i in range(path.point_count):
-		var point := path.get_point_position(i)
-		minimum = minimum.min(point)
-		maximum = maximum.max(point)
-	var midpoint := (minimum + maximum) * 0.5
-	var span := maximum - minimum
-	var factor := minf(70.0 / maxf(span.x, 0.2), 38.0 / maxf(span.y, 0.2))
+	var piece := TrackPieceData.new(piece_kind, Vector2i.ZERO)
+	var path := piece.curve()
+	var wide := piece_kind == TrackPieceData.Kind.WIDE_CORNER
+	var box_size := 46.0 if wide else 36.0
+	var cell_scale := box_size / float(piece.footprint())
+	var origin := Vector2(58.0 - box_size * 0.5, 52.0 - box_size * 0.5)
+	draw_rect(Rect2(origin, Vector2.ONE * box_size), UITheme.muted_color().darkened(0.2), false, 1.0)
+	if wide:
+		draw_line(origin + Vector2(cell_scale, 0), origin + Vector2(cell_scale, box_size), UITheme.muted_color().darkened(0.6), 1.0)
+		draw_line(origin + Vector2(0, cell_scale), origin + Vector2(box_size, cell_scale), UITheme.muted_color().darkened(0.6), 1.0)
 	var points := PackedVector2Array()
 	for i in range(path.point_count):
-		points.append(Vector2(58, 51) + (path.get_point_position(i) - midpoint) * factor)
-	draw_polyline(points, UITheme.muted_color(), 13, true)
-	draw_polyline(points, UITheme.CYAN if piece_kind != TrackPieceData.Kind.FINISH else UITheme.GOLD, 4, true)
-	draw_circle(points[0], 4, UITheme.MAGENTA)
+		points.append(origin + path.get_point_position(i) * cell_scale)
+	draw_polyline(points, UITheme.muted_color(), 12.0 if wide else 15.0, true)
+	draw_polyline(points, UITheme.CYAN if piece_kind != TrackPieceData.Kind.FINISH else UITheme.GOLD, 3.0, true)
+	if piece_kind == TrackPieceData.Kind.START:
+		var center := origin + Vector2(0.5, 0.5) * cell_scale
+		draw_line(center + Vector2(0, 7), center + Vector2(0, -5), UITheme.GOLD, 3.0, true)
+		draw_colored_polygon(PackedVector2Array([center + Vector2(0, -10), center + Vector2(-6, -3), center + Vector2(6, -3)]), UITheme.GOLD)
+	elif piece_kind == TrackPieceData.Kind.FINISH:
+		var finish := origin + Vector2(0.5, 0.5) * cell_scale
+		for row in range(2):
+			for column in range(4):
+				var tile := Rect2(finish + Vector2((column - 2) * 4.0, (row - 1) * 4.0), Vector2(4, 4))
+				draw_rect(tile, Color.WHITE if (row + column) % 2 == 0 else UITheme.BACKGROUND)
