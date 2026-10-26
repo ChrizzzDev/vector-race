@@ -10,6 +10,7 @@ var selected_rotation := 0
 var hovered_cell := Vector2i(-1, -1)
 var ghost: TrackPieceView
 var pieces_root: Node3D
+var backdrop: MountainBackdrop
 var car: PreviewCar
 var race_car: VectorCar
 var ghost_car: GhostCar
@@ -63,6 +64,8 @@ func _ready() -> void:
 	_refresh_views()
 
 func _build_world() -> void:
+	backdrop = MountainBackdrop.new()
+	add_child(backdrop)
 	var ground := MeshInstance3D.new()
 	var ground_mesh := PlaneMesh.new()
 	ground_mesh.size = Vector2(TrackValidator.WIDTH, TrackValidator.HEIGHT)
@@ -72,6 +75,15 @@ func _build_world() -> void:
 	ground_material.albedo_color = Color("1d2635")
 	ground.material_override = ground_material
 	add_child(ground)
+	var platform := MeshInstance3D.new()
+	var platform_mesh := BoxMesh.new()
+	platform_mesh.size = Vector3(TrackValidator.WIDTH, 0.42, TrackValidator.HEIGHT)
+	platform.mesh = platform_mesh
+	platform.position = Vector3(TrackValidator.WIDTH * 0.5, -0.24, TrackValidator.HEIGHT * 0.5)
+	var platform_material := StandardMaterial3D.new()
+	platform_material.albedo_color = Color("111d31")
+	platform.material_override = platform_material
+	add_child(platform)
 
 	var grid := MeshInstance3D.new()
 	var lines := ImmediateMesh.new()
