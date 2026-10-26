@@ -2,7 +2,7 @@ class_name TrackDecorationView
 extends Node3D
 
 const KIT := "res://assets/track_kit/"
-const EDGE_GAP := 0.16
+const EDGE_GAP := 0.42
 
 func rebuild(track: TrackData) -> void:
 	for child in get_children():
@@ -40,7 +40,7 @@ func _place(track: TrackData, limits: TrackRoadLimits, path: Curve2D, fraction: 
 	var normal := Vector2(-tangent.y, tangent.x) * float(side)
 	var offset := TrackPieceData.ROAD_HALF_WIDTH + EDGE_GAP + half_depth
 	var point := center + normal * offset
-	if not _fits(track, limits, point, offset, building):
+	if not _fits(track, limits, point, tangent, normal, _half_length(name), half_depth, building):
 		return
 	var scene := load(KIT + name + ".glb") as PackedScene
 	if scene == null:
@@ -53,27 +53,28 @@ func _place(track: TrackData, limits: TrackRoadLimits, path: Curve2D, fraction: 
 	model.position = _center_offset(name)
 	holder.add_child(model)
 
-func _fits(track: TrackData, limits: TrackRoadLimits, point: Vector2, offset: float, building: bool) -> bool:
-	var border := 0.5 if building else 0.1
-	if point.x < border or point.y < border or point.x > TrackValidator.WIDTH - border or point.y > TrackValidator.HEIGHT - border:
-		return false
-	if limits.distance_to_road(point) < offset - 0.05:
-		return false
-	if not building:
-		return true
-	# El edificio completo debe quedar en celdas libres.
-	for dx in [-0.45, 0.45]:
-		for dy in [-0.45, 0.45]:
-			var corner := point + Vector2(dx, dy)
-			if corner.x < 0.0 or corner.y < 0.0 or corner.x >= TrackValidator.WIDTH or corner.y >= TrackValidator.HEIGHT:
+func _fits(track: TrackData, limits: TrackRoadLimits, point: Vector2, tangent: Vector2, normal: Vector2, half_length: float, half_depth: float, building: bool) -> bool:
+	# Comprueba todo el soporte, no solo el centro del accesorio.
+	for along in [-1.0, 0.0, 1.0]:
+		for across in [-1.0, 0.0, 1.0]:
+			var sample: Vector2 = point + tangent * half_length * float(along) + normal * half_depth * float(across)
+			if sample.x < 0.1 or sample.y < 0.1 or sample.x > TrackValidator.WIDTH - 0.1 or sample.y > TrackValidator.HEIGHT - 0.1:
 				return false
-			if limits.distance_to_road(corner) <= TrackPieceData.ROAD_HALF_WIDTH + 0.05:
+			if limits.distance_to_road(sample) < TrackPieceData.ROAD_HALF_WIDTH + 0.16:
 				return false
-			var cell := Vector2i(floori(corner.x), floori(corner.y))
-			for piece in track.pieces:
-				if cell.x >= piece.cell.x and cell.y >= piece.cell.y and cell.x < piece.cell.x + piece.footprint() and cell.y < piece.cell.y + piece.footprint():
-					return false
+			if building:
+				var cell := Vector2i(floori(sample.x), floori(sample.y))
+				for piece in track.pieces:
+					if cell.x >= piece.cell.x and cell.y >= piece.cell.y and cell.x < piece.cell.x + piece.footprint() and cell.y < piece.cell.y + piece.footprint():
+						return false
 	return true
+
+func _half_length(name: String) -> float:
+	match name:
+		"barrierRed", "barrierWhite": return 0.125
+		"flagCheckersSmall": return 0.095
+		"lightPostLarge": return 0.19
+	return 0.5
 
 func _center_offset(name: String) -> Vector3:
 	# Compensa el pivote común del kit y centra cada accesorio en el suelo.
