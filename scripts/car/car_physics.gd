@@ -60,7 +60,7 @@ func set_surface_effect(lateral_factor: float, brake_factor: float, sand_deceler
 func effective_brake_deceleration() -> float:
 	return minf(BRAKE_DECEL * surface_brake_factor, TIRE_GRIP * surface_lateral_factor) + surface_sand_deceleration
 
-func step(dt: float, throttle: float, brake: bool, steering: float, drifting: bool) -> void:
+func step(dt: float, throttle: float, brake: bool, steering: float, drifting: bool, brake_strength: float = 1.0) -> void:
 	if dt <= 0.0:
 		return
 	throttle = clampf(throttle, 0.0, 1.0)
@@ -100,7 +100,7 @@ func step(dt: float, throttle: float, brake: bool, steering: float, drifting: bo
 	var longitudinal := Vector2.ZERO
 	is_braking = brake and not reverse_engaged and speed > 0.0
 	if is_braking:
-		longitudinal = -velocity / speed * BRAKE_DECEL * surface_brake_factor
+		longitudinal = -velocity / speed * BRAKE_DECEL * surface_brake_factor * clampf(brake_strength, 0.0, 1.0)
 	elif brake and reverse_engaged:
 		var remaining_reverse_speed := maxf(REVERSE_MAX_SPEED + velocity.dot(forward), 0.0)
 		longitudinal = -forward * minf(REVERSE_ACCEL, remaining_reverse_speed / dt)

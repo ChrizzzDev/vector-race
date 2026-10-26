@@ -30,6 +30,10 @@ var zone_view: BrakeZoneView
 var planning_markers: PlanningMarkers
 var vector_arrows: WorldVectorArrows
 var planning_challenge: PlanningChallenge
+var planning_prediction: PlanningPrediction
+var planning_trajectory: PlanningTrajectoryView
+var planning_route := PackedVector2Array()
+var predicted_result: Dictionary = {}
 var attempt: RaceAttempt
 var race_checkpoints: Array[Dictionary] = []
 var race_surfaces: Array[Dictionary] = []
@@ -164,6 +168,8 @@ func _build_world() -> void:
 	add_child(zone_view)
 	planning_markers = PlanningMarkers.new()
 	add_child(planning_markers)
+	planning_trajectory = PlanningTrajectoryView.new()
+	add_child(planning_trajectory)
 	ghost = TrackPieceView.new()
 	add_child(ghost)
 	ghost.visible = false
@@ -351,6 +357,7 @@ func _build_ui() -> void:
 	layer.add_child(planning_panel)
 	planning_panel.visible = false
 	planning_panel.prediction_submitted.connect(_on_prediction_submitted)
+	planning_panel.blocks_changed.connect(_on_plan_blocks_changed)
 	planning_panel.drive_requested.connect(_drive_from_plan)
 	planning_panel.back_requested.connect(_cancel_planning)
 	_build_piece_bar(layer)
@@ -1233,12 +1240,26 @@ func _start_planning() -> void:
 	if not planning_challenge.configure(result.points, track.brake_zone_start, track.planning_speed):
 		_set_status("No se pudo crear el ejercicio de planeación.")
 		return
+	planning_prediction = PlanningPrediction.new()
+	planning_route = result.points
 	planning_mode = true
 	_transition_panels(editor_panel, planning_panel)
 	ghost.visible = false
 	car.visible = false
 	planning_markers.show_initial(planning_challenge.initial_position)
 	planning_panel.present(planning_challenge)
+
+func _on_plan_blocks_changed(blocks: Array[Dictionary]) -> void:
+	if not planning_mode or planning_challenge == null or planning_prediction == null:
+		return
+	predicted_result = planning_prediction.simulate(track, planning_route, planning_challenge, blocks)
+	planning_trajectory.show_prediction(predicted_result)
+	var awards: Dictionary = predicted_result.awards
+	var count := int(awards.time) + int(awards.road) + int(awards.brake) + int(awards.speed)
+	var message := "Predicción: %.1f s · %d/4 medallas" % [float(predicted_result.elapsed), count] if predicted_result.finished else "Predicción: no llega a meta"
+	if int(predicted_result.offroad_index) >= 0:
+		message += " · SALE DE PISTA"
+	planning_panel.show_prediction_status(message)
 
 func _on_prediction_submitted(guess: Vector2) -> void:
 	if not planning_mode:
@@ -1257,6 +1278,7 @@ func _cancel_planning() -> void:
 	planning_mode = false
 	_transition_panels(planning_panel, editor_panel)
 	planning_markers.clear()
+	planning_trajectory.clear()
 	_update_ghost()
 
 func _start_drive(source: Control = null) -> void:

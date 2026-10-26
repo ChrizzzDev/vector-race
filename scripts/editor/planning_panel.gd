@@ -117,8 +117,8 @@ func _rebuild_blocks() -> void:
 		kind_select.item_selected.connect(_set_kind.bind(index))
 		row.add_child(kind_select)
 		var acceleration := SpinBox.new()
-		acceleration.min_value = 0.1
-		acceleration.max_value = CarPhysics.BRAKE_DECEL
+		acceleration.min_value = 0.0 if int(block.kind) == ControlKind.HOLD else 0.1
+		acceleration.max_value = CarPhysics.DRIVE_ACCEL if int(block.kind) == ControlKind.ACCELERATE else CarPhysics.BRAKE_DECEL
 		acceleration.step = 0.1
 		acceleration.suffix = "a"
 		acceleration.custom_minimum_size.x = 68

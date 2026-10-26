@@ -44,3 +44,4 @@ Lee este archivo al empezar cada sesión de trabajo en el repositorio.
 - Los atajos numéricos del editor siguen el orden visible de las tarjetas: 1–6 piezas, 7–9 zonas y 0 Borrar.
 - La cuadrícula inicial es de 11 × 8 celdas; las pistas pueden crecer hasta 24 × 18. Los presets existentes caben en el tamaño inicial reducido.
 - En «Planear y conducir», la línea de tiempo editable sustituye la entrada manual de coordenadas; el flujo anterior de comprobación se conserva para compatibilidad con la prueba de humo existente.
+- La predicción comienza en el estado inicial del reto de planeación. Los bloques cambian acelerador y freno con la misma integración de `CarPhysics`; no incluyen giro, así que conservan el rumbo inicial. El valor editable de frenado escala la fuerza de freno hasta su máximo habitual; el valor por defecto de conducción normal sigue siendo 1.
