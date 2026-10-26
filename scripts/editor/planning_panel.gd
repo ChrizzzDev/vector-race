@@ -4,61 +4,53 @@ extends CutPanel
 signal prediction_submitted(point: Vector2)
 signal drive_requested
 signal back_requested
+signal blocks_changed(blocks: Array[Dictionary])
+
+enum ControlKind { ACCELERATE, BRAKE, HOLD }
 
 var scenario: Label
-var x_input: SpinBox
-var y_input: SpinBox
 var result_label: Label
 var drive_button: Button
+var blocks_list: VBoxContainer
+var blocks: Array[Dictionary] = []
 
 func _ready() -> void:
 	super._ready()
 	position = Vector2(16, 16)
-	custom_minimum_size = Vector2(310, 0)
+	custom_minimum_size.x = 500
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(470, 470)
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	add_child(scroll)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 8)
-	add_child(column)
+	scroll.add_child(column)
 	var heading := Label.new()
 	heading.text = "VECTOR RACE · PLANEACIÓN"
+	heading.add_theme_color_override("font_color", UITheme.CYAN)
 	column.add_child(heading)
 	scenario = Label.new()
 	scenario.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	column.add_child(scenario)
-	var instruction := Label.new()
-	instruction.text = "Predice el punto donde se detendrá:\np = p₀ + v₀·t + ½a·t²"
-	column.add_child(instruction)
-	var row := HBoxContainer.new()
-	column.add_child(row)
-	var x_label := Label.new()
-	x_label.text = "x"
-	row.add_child(x_label)
-	x_input = SpinBox.new()
-	x_input.min_value = -100.0
-	x_input.max_value = 100.0
-	x_input.step = 0.01
-	x_input.custom_minimum_size.x = 105
-	row.add_child(x_input)
-	var y_label := Label.new()
-	y_label.text = "y"
-	row.add_child(y_label)
-	y_input = SpinBox.new()
-	y_input.min_value = -100.0
-	y_input.max_value = 100.0
-	y_input.step = 0.01
-	y_input.custom_minimum_size.x = 105
-	row.add_child(y_input)
-	var check_button := Button.new()
-	check_button.text = "Comprobar predicción"
-	check_button.pressed.connect(_submit)
-	column.add_child(check_button)
+	var timeline_title := Label.new()
+	timeline_title.text = "LÍNEA DE TIEMPO · controles en orden"
+	timeline_title.add_theme_color_override("font_color", UITheme.GOLD)
+	column.add_child(timeline_title)
+	blocks_list = VBoxContainer.new()
+	blocks_list.add_theme_constant_override("separation", 5)
+	column.add_child(blocks_list)
+	var add_row := HBoxContainer.new()
+	add_row.add_theme_constant_override("separation", 5)
+	column.add_child(add_row)
+	for entry in [["+ Acelerar", ControlKind.ACCELERATE], ["+ Frenar", ControlKind.BRAKE], ["+ Mantener", ControlKind.HOLD]]:
+		var add_button := Button.new()
+		add_button.text = entry[0]
+		add_button.pressed.connect(_add_block.bind(entry[1]))
+		add_row.add_child(add_button)
 	result_label = Label.new()
 	result_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	result_label.custom_minimum_size.y = 64
+	result_label.custom_minimum_size.y = 54
 	column.add_child(result_label)
-	var legend := Label.new()
-	legend.text = "Cian: inicio · Rosa: predicción · Verde: resultado"
-	legend.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	column.add_child(legend)
 	drive_button = Button.new()
 	drive_button.text = "Conducir con mi plan"
 	drive_button.pressed.connect(func() -> void: drive_requested.emit())
@@ -69,25 +61,121 @@ func _ready() -> void:
 	column.add_child(back_button)
 
 func present(challenge: PlanningChallenge) -> void:
-	scenario.text = "Desde p₀ = (%.2f, %.2f) celdas\nv₀ = (%.2f, %.2f) celdas/s\na = (%.2f, %.2f) celdas/s²\nMantén S hasta detenerte." % [
+	scenario.text = "Desde p₀ = (%.2f, %.2f) · v₀ = (%.2f, %.2f) celdas/s" % [
 		challenge.initial_position.x, challenge.initial_position.y,
-		challenge.initial_velocity.x, challenge.initial_velocity.y,
-		challenge.braking_acceleration.x, challenge.braking_acceleration.y
+		challenge.initial_velocity.x, challenge.initial_velocity.y
 	]
-	x_input.value = challenge.initial_position.x
-	y_input.value = challenge.initial_position.y
-	result_label.text = "Introduce las coordenadas antes de ver la solución."
-	drive_button.disabled = true
+	blocks = [
+		{"kind": ControlKind.ACCELERATE, "acceleration": CarPhysics.DRIVE_ACCEL, "duration": 0.5},
+		{"kind": ControlKind.BRAKE, "acceleration": CarPhysics.BRAKE_DECEL, "duration": 0.5},
+		{"kind": ControlKind.HOLD, "acceleration": 0.0, "duration": 0.5},
+	]
+	result_label.text = "Edita los bloques para ver la predicción."
+	_rebuild_blocks()
+	_emit_blocks()
 
 func show_result(challenge: PlanningChallenge, guess: Vector2) -> void:
-	result_label.text = "Tu punto: (%.2f, %.2f)\nParada real: (%.2f, %.2f)\nError: %.2f celdas · d = %.2f" % [
+	result_label.text = "Tu punto: (%.2f, %.2f) · Parada: (%.2f, %.2f) · Error: %.2f celdas" % [
 		guess.x, guess.y, challenge.stopping_point.x, challenge.stopping_point.y,
-		challenge.error_to(guess), challenge.stopping_distance
+		challenge.error_to(guess)
 	]
-	drive_button.disabled = false
-	result_label.pivot_offset = result_label.size * 0.5
-	result_label.scale = Vector2(1.1, 1.1)
-	create_tween().tween_property(result_label, "scale", Vector2.ONE, UITheme.BOUNCE_DURATION).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
-func _submit() -> void:
-	prediction_submitted.emit(Vector2(x_input.value, y_input.value))
+func show_prediction_status(message: String) -> void:
+	result_label.text = message
+
+func get_blocks() -> Array[Dictionary]:
+	return blocks.duplicate(true)
+
+func _add_block(kind: int) -> void:
+	blocks.append({
+		"kind": kind,
+		"acceleration": CarPhysics.DRIVE_ACCEL if kind == ControlKind.ACCELERATE else CarPhysics.BRAKE_DECEL if kind == ControlKind.BRAKE else 0.0,
+		"duration": 0.5,
+	})
+	_rebuild_blocks()
+	_emit_blocks()
+
+func _rebuild_blocks() -> void:
+	for child in blocks_list.get_children():
+		blocks_list.remove_child(child)
+		child.queue_free()
+	for index in range(blocks.size()):
+		var block: Dictionary = blocks[index]
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 4)
+		blocks_list.add_child(row)
+		var number := Label.new()
+		number.text = "%d" % (index + 1)
+		number.custom_minimum_size.x = 18
+		row.add_child(number)
+		var kind_select := OptionButton.new()
+		kind_select.add_item("Acelerar", ControlKind.ACCELERATE)
+		kind_select.add_item("Frenar", ControlKind.BRAKE)
+		kind_select.add_item("Mantener", ControlKind.HOLD)
+		kind_select.select(int(block.kind))
+		kind_select.custom_minimum_size.x = 108
+		kind_select.item_selected.connect(_set_kind.bind(index))
+		row.add_child(kind_select)
+		var acceleration := SpinBox.new()
+		acceleration.min_value = 0.1
+		acceleration.max_value = CarPhysics.BRAKE_DECEL
+		acceleration.step = 0.1
+		acceleration.suffix = "a"
+		acceleration.custom_minimum_size.x = 68
+		acceleration.value = float(block.acceleration)
+		acceleration.editable = int(block.kind) != ControlKind.HOLD
+		acceleration.value_changed.connect(_set_acceleration.bind(index))
+		row.add_child(acceleration)
+		var duration := SpinBox.new()
+		duration.min_value = 0.1
+		duration.max_value = 20.0
+		duration.step = 0.1
+		duration.suffix = "s"
+		duration.custom_minimum_size.x = 65
+		duration.value = float(block.duration)
+		duration.value_changed.connect(_set_duration.bind(index))
+		row.add_child(duration)
+		for entry in [["↑", -1], ["↓", 1]]:
+			var move_button := Button.new()
+			move_button.text = entry[0]
+			move_button.disabled = index + int(entry[1]) < 0 or index + int(entry[1]) >= blocks.size()
+			move_button.pressed.connect(_move_block.bind(index, int(entry[1])))
+			row.add_child(move_button)
+		var delete_button := Button.new()
+		delete_button.text = "×"
+		delete_button.tooltip_text = "Borrar bloque"
+		delete_button.pressed.connect(_delete_block.bind(index))
+		row.add_child(delete_button)
+
+func _set_kind(selected: int, index: int) -> void:
+	blocks[index].kind = selected
+	blocks[index].acceleration = CarPhysics.DRIVE_ACCEL if selected == ControlKind.ACCELERATE else CarPhysics.BRAKE_DECEL if selected == ControlKind.BRAKE else 0.0
+	_rebuild_blocks()
+	_emit_blocks()
+
+func _set_acceleration(value: float, index: int) -> void:
+	blocks[index].acceleration = value
+	_emit_blocks()
+
+func _set_duration(value: float, index: int) -> void:
+	blocks[index].duration = value
+	_emit_blocks()
+
+func _move_block(index: int, direction: int) -> void:
+	var target := index + direction
+	if target < 0 or target >= blocks.size():
+		return
+	var block := blocks[index]
+	blocks[index] = blocks[target]
+	blocks[target] = block
+	_rebuild_blocks()
+	_emit_blocks()
+
+func _delete_block(index: int) -> void:
+	blocks.remove_at(index)
+	_rebuild_blocks()
+	_emit_blocks()
+
+func _emit_blocks() -> void:
+	drive_button.disabled = blocks.is_empty()
+	blocks_changed.emit(get_blocks())

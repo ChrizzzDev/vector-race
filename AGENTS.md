@@ -43,3 +43,4 @@ Lee este archivo al empezar cada sesión de trabajo en el repositorio.
 - En una pista vacía, la cámara muestra la cuadrícula inicial para permitir colocar la primera pieza; con piezas, encuadra su contenido.
 - Los atajos numéricos del editor siguen el orden visible de las tarjetas: 1–6 piezas, 7–9 zonas y 0 Borrar.
 - La cuadrícula inicial es de 11 × 8 celdas; las pistas pueden crecer hasta 24 × 18. Los presets existentes caben en el tamaño inicial reducido.
+- En «Planear y conducir», la línea de tiempo editable sustituye la entrada manual de coordenadas; el flujo anterior de comprobación se conserva para compatibilidad con la prueba de humo existente.
