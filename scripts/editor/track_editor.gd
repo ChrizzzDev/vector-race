@@ -75,6 +75,7 @@ var hud_tween: Tween
 var planning_panel: PlanningPanel
 var status_label: Label
 var name_input: LineEdit
+var name_display: Label
 var preset_select: OptionButton
 var piece_buttons: Array[PieceCard] = []
 var bottom_bar: CutPanel
@@ -235,8 +236,30 @@ func _build_ui() -> void:
 	name_input = LineEdit.new()
 	name_input.text = "mi_pista"
 	name_input.placeholder_text = "Nombre de la pista"
-	name_input.custom_minimum_size.x = 160
+	name_input.custom_minimum_size.x = 120
+	name_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top_row.add_child(name_input)
+	name_display = Label.new()
+	name_display.text = name_input.text
+	name_display.clip_text = true
+	name_display.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	name_display.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	name_input.add_child(name_display)
+	name_display.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	name_display.offset_left = 10.0
+	name_display.offset_right = -10.0
+	name_input.add_theme_color_override("font_uneditable_color", Color.TRANSPARENT)
+	name_input.add_theme_color_override("font_color", Color.TRANSPARENT)
+	name_input.text_changed.connect(func(value: String) -> void: name_display.text = value)
+	name_input.focus_entered.connect(func() -> void:
+		name_display.visible = false
+		name_input.remove_theme_color_override("font_color")
+	)
+	name_input.focus_exited.connect(func() -> void:
+		name_display.text = name_input.text
+		name_display.visible = true
+		name_input.add_theme_color_override("font_color", Color.TRANSPARENT)
+	)
 	var file_menu := MenuButton.new()
 	file_menu.text = "Archivo ▾"
 	file_menu.get_popup().add_item("Guardar .tres", 0)
@@ -269,7 +292,8 @@ func _build_ui() -> void:
 	top_row.add_child(rotate_button)
 	status_label = Label.new()
 	status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	status_label.custom_minimum_size.y = 20
 	status_label.add_theme_font_size_override("font_size", 12)
 	top_column.add_child(status_label)
 	settings_panel = CutPanel.new()
@@ -1113,6 +1137,7 @@ func _load_track(path: String) -> void:
 	track = loaded.duplicate_track()
 	_forget_ghost()
 	name_input.text = track.title
+	name_display.text = track.title
 	_refresh_views()
 
 func _preview_route() -> void:
