@@ -32,6 +32,11 @@ var next_checkpoint_index := 0
 var best_splits := {}
 var green_checkpoint_combo := 0
 var checkpoint_hitstop_generation := 0
+var last_checkpoint_snapshot := {}
+var practice_mode := false
+var r_hold_started_msec := 0
+var r_held := false
+var r_long_triggered := false
 var road_limits := TrackRoadLimits.new()
 var best_progress := 0.0
 var falling := false
@@ -572,6 +577,10 @@ func _build_sound() -> void:
 
 func _process(delta: float) -> void:
 	_update_camera(delta)
+	if race_mode and r_held and not r_long_triggered and Time.get_ticks_msec() - r_hold_started_msec >= 600:
+		r_long_triggered = true
+		r_held = false
+		_restart_attempt(true)
 	if race_mode or planning_mode:
 		return
 	if editor_panning:
@@ -658,8 +667,16 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
 			_exit_drive()
 			get_viewport().set_input_as_handled()
-		elif event is InputEventKey and event.pressed and event.keycode == KEY_R and not event.echo:
-			_restart_attempt()
+		elif event is InputEventKey and event.keycode == KEY_R:
+			if event.pressed and not event.echo:
+				r_held = true
+				r_long_triggered = false
+				r_hold_started_msec = Time.get_ticks_msec()
+			elif not event.pressed:
+				if r_held and not r_long_triggered:
+					_restart_attempt()
+				r_held = false
+				r_long_triggered = false
 			get_viewport().set_input_as_handled()
 		return
 	if event is InputEventMouseButton:
@@ -1067,6 +1084,8 @@ func _start_drive(source: Control = null) -> void:
 		return
 	car.visible = false
 	race_mode = true
+	practice_mode = false
+	last_checkpoint_snapshot.clear()
 	_set_editor_floor_visible(false)
 	for view in pieces_root.get_children():
 		(view as TrackPieceView).land()
@@ -1092,6 +1111,7 @@ func _begin_attempt(points: PackedVector2Array) -> void:
 	vector_arrows.show_state(race_car.physics)
 	attempt.record_start(race_car.physics)
 	ghost_car.replay(previous_positions, previous_headings)
+	vector_panel.set_practice(practice_mode)
 	vector_panel.show_attempt(attempt)
 
 func _on_car_advanced(state: CarPhysics, braking: bool) -> void:
@@ -1123,6 +1143,19 @@ func _on_car_advanced(state: CarPhysics, braking: bool) -> void:
 
 func _activate_checkpoint(checkpoint: Dictionary) -> void:
 	var data: CheckpointData = checkpoint.data
+	last_checkpoint_snapshot = {
+		"position": race_car.physics.position,
+		"velocity": race_car.physics.velocity,
+		"acceleration": race_car.physics.acceleration,
+		"heading": race_car.physics.heading,
+		"lateral_speed": race_car.physics.lateral_speed,
+		"reverse_pause": race_car.physics.reverse_pause_remaining,
+		"reverse_engaged": race_car.physics.reverse_engaged,
+		"progress": attempt.progress,
+		"elapsed": attempt.elapsed,
+		"time_limit": attempt.time_limit + data.bonus_seconds,
+		"next_index": next_checkpoint_index + 1,
+	}
 	var key := "%d,%d" % [data.host_cell.x, data.host_cell.y]
 	var previous_best := float(best_splits.get(key, INF))
 	var better := attempt.elapsed < previous_best
@@ -1274,9 +1307,12 @@ func _archive_attempt() -> void:
 		previous_positions = attempt.positions.duplicate()
 		previous_headings = attempt.headings.duplicate()
 
-func _restart_attempt() -> void:
+func _restart_attempt(force_start: bool = false) -> void:
 	if not race_mode:
 		return
+	if force_start:
+		last_checkpoint_snapshot.clear()
+	practice_mode = not last_checkpoint_snapshot.is_empty()
 	checkpoint_hitstop_generation += 1
 	falling = false
 	fall_generation += 1
@@ -1287,6 +1323,30 @@ func _restart_attempt() -> void:
 	race_car.end_drive()
 	var result := TrackValidator.validate(track)
 	_begin_attempt(result.points)
+	if practice_mode:
+		_restore_checkpoint_snapshot()
+
+func _restore_checkpoint_snapshot() -> void:
+	var state := race_car.physics
+	state.position = last_checkpoint_snapshot.position
+	state.velocity = last_checkpoint_snapshot.velocity
+	state.acceleration = last_checkpoint_snapshot.acceleration
+	state.heading = last_checkpoint_snapshot.heading
+	state.lateral_speed = last_checkpoint_snapshot.lateral_speed
+	state.reverse_pause_remaining = last_checkpoint_snapshot.reverse_pause
+	state.reverse_engaged = last_checkpoint_snapshot.reverse_engaged
+	race_car.position = Vector3(state.position.x, 0.0, state.position.y)
+	race_car.rotation.y = -state.heading
+	attempt.progress = last_checkpoint_snapshot.progress
+	attempt.elapsed = last_checkpoint_snapshot.elapsed
+	attempt.time_limit = last_checkpoint_snapshot.time_limit
+	next_checkpoint_index = last_checkpoint_snapshot.next_index
+	attempt.positions.clear()
+	attempt.headings.clear()
+	attempt.record_start(state)
+	vector_arrows.show_state(state)
+	vector_panel.show_state(state)
+	vector_panel.show_attempt(attempt)
 
 func _forget_ghost() -> void:
 	previous_positions.clear()
@@ -1296,6 +1356,9 @@ func _forget_ghost() -> void:
 	best_progress = 0.0
 
 func _exit_drive() -> void:
+	r_held = false
+	practice_mode = false
+	last_checkpoint_snapshot.clear()
 	checkpoint_hitstop_generation += 1
 	falling = false
 	fall_generation += 1

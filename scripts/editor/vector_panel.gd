@@ -13,6 +13,7 @@ var medal_sound: AudioStreamPlayer
 var medal_combo := 0
 var bonus_label: Label
 var split_label: Label
+var practice_label: Label
 
 func _ready() -> void:
 	super._ready()
@@ -25,6 +26,12 @@ func _ready() -> void:
 	heading.text = "VECTOR RACE · CARRERA"
 	heading.add_theme_color_override("font_color", UITheme.CYAN)
 	column.add_child(heading)
+	practice_label = Label.new()
+	practice_label.text = "PRÁCTICA · sin medallas · mantén R para empezar"
+	practice_label.add_theme_color_override("font_color", UITheme.MAGENTA)
+	practice_label.add_theme_font_size_override("font_size", 12)
+	practice_label.visible = false
+	column.add_child(practice_label)
 	timer_label = Label.new()
 	timer_label.text = "00:00.00"
 	timer_label.add_theme_font_override("font", UITheme.numeric_font())
@@ -91,6 +98,9 @@ func _ready() -> void:
 
 func toggle_teacher() -> void:
 	teacher_panel.visible = not teacher_panel.visible
+
+func set_practice(enabled: bool) -> void:
+	practice_label.visible = enabled
 
 func show_checkpoint_bonus(seconds: float) -> void:
 	bonus_label.text = "+%.1f s" % seconds
