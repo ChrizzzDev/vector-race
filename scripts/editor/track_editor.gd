@@ -1145,12 +1145,7 @@ func _activate_checkpoint(checkpoint: Dictionary) -> void:
 	var data: CheckpointData = checkpoint.data
 	last_checkpoint_snapshot = {
 		"position": race_car.physics.position,
-		"velocity": race_car.physics.velocity,
-		"acceleration": race_car.physics.acceleration,
 		"heading": race_car.physics.heading,
-		"lateral_speed": race_car.physics.lateral_speed,
-		"reverse_pause": race_car.physics.reverse_pause_remaining,
-		"reverse_engaged": race_car.physics.reverse_engaged,
 		"progress": attempt.progress,
 		"elapsed": attempt.elapsed,
 		"time_limit": attempt.time_limit + data.bonus_seconds,
@@ -1329,12 +1324,12 @@ func _restart_attempt(force_start: bool = false) -> void:
 func _restore_checkpoint_snapshot() -> void:
 	var state := race_car.physics
 	state.position = last_checkpoint_snapshot.position
-	state.velocity = last_checkpoint_snapshot.velocity
-	state.acceleration = last_checkpoint_snapshot.acceleration
+	state.velocity = Vector2.ZERO
+	state.acceleration = Vector2.ZERO
 	state.heading = last_checkpoint_snapshot.heading
-	state.lateral_speed = last_checkpoint_snapshot.lateral_speed
-	state.reverse_pause_remaining = last_checkpoint_snapshot.reverse_pause
-	state.reverse_engaged = last_checkpoint_snapshot.reverse_engaged
+	state.lateral_speed = 0.0
+	state.reverse_pause_remaining = 0.0
+	state.reverse_engaged = false
 	race_car.position = Vector3(state.position.x, 0.0, state.position.y)
 	race_car.rotation.y = -state.heading
 	attempt.progress = last_checkpoint_snapshot.progress

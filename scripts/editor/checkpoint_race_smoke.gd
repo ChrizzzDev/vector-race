@@ -17,6 +17,8 @@ func _check(editor: Node) -> void:
 	var car := editor.get("race_car") as VectorCar
 	car.physics.position = race_checkpoints[0].point
 	car.physics.velocity = Vector2(1.2, -0.4)
+	car.physics.acceleration = Vector2(0.8, -0.3)
+	car.physics.lateral_speed = 0.4
 	car.physics.heading = 0.2
 	var attempt := editor.get("attempt") as RaceAttempt
 	attempt.elapsed = 2.0
@@ -26,7 +28,9 @@ func _check(editor: Node) -> void:
 	editor.call("_restart_attempt")
 	assert(editor.get("practice_mode"))
 	assert(car.physics.position.is_equal_approx(race_checkpoints[0].point))
-	assert(car.physics.velocity.is_equal_approx(Vector2(1.2, -0.4)))
+	assert(car.physics.velocity == Vector2.ZERO)
+	assert(car.physics.acceleration == Vector2.ZERO)
+	assert(is_zero_approx(car.physics.lateral_speed))
 	assert(is_equal_approx(car.physics.heading, 0.2))
 	var practice_attempt := editor.get("attempt") as RaceAttempt
 	practice_attempt.finished = true
