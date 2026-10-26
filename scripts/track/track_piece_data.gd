@@ -7,11 +7,21 @@ const ROAD_HALF_WIDTH := 0.45
 @export var kind: Kind = Kind.STRAIGHT
 @export var cell := Vector2i.ZERO
 @export_range(0, 3) var rotation: int = 0
+@export var escena_visual: PackedScene
 
 func _init(p_kind: Kind = Kind.STRAIGHT, p_cell: Vector2i = Vector2i.ZERO, p_rotation: int = 0) -> void:
 	kind = p_kind
 	cell = p_cell
 	rotation = posmod(p_rotation, 4)
+	escena_visual = default_visual_scene(kind)
+
+static func default_visual_scene(piece_kind: Kind) -> PackedScene:
+	var path := "res://assets/track_kit/roadStraight.glb"
+	match piece_kind:
+		Kind.CORNER: path = "res://assets/track_kit/roadCornerSmall.glb"
+		Kind.WIDE_CORNER: path = "res://assets/track_kit/roadCornerLarge.glb"
+		Kind.START: path = "res://assets/track_kit/roadStraightArrow.glb"
+	return load(path) as PackedScene
 
 func footprint() -> int:
 	return 2 if kind == Kind.WIDE_CORNER else 1

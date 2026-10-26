@@ -25,5 +25,7 @@ func duplicate_track() -> TrackData:
 	copy.finish_speed_tolerance = finish_speed_tolerance
 	copy.planning_speed = planning_speed
 	for piece in pieces:
-		copy.pieces.append(TrackPieceData.new(piece.kind, piece.cell, piece.rotation))
+		var piece_copy := TrackPieceData.new(piece.kind, piece.cell, piece.rotation)
+		piece_copy.escena_visual = piece.escena_visual
+		copy.pieces.append(piece_copy)
 	return copy
