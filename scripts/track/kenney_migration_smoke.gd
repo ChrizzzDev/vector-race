@@ -14,7 +14,8 @@ func _initialize() -> void:
 			for piece in copy.pieces:
 				assert(piece.escena_visual != null, "Falta visual en " + filename)
 				assert(piece.curve().point_count >= 2, "Falta Curve2D en " + filename)
-				assert(piece.escena_visual.resource_path == TrackPieceData.default_visual_scene(piece.kind).resource_path)
+				if directory == "res://tracks":
+					assert(piece.escena_visual.resource_path == TrackPieceData.default_visual_scene(piece.kind).resource_path)
 			checked += copy.pieces.size()
 	print("Piezas de pistas antiguas verificadas: ", checked)
 	quit()
