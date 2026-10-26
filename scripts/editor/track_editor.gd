@@ -754,10 +754,14 @@ func _load_user_track() -> void:
 
 func _refresh_presets() -> void:
 	preset_select.clear()
-	for filename in DirAccess.get_files_at(PRESET_DIR):
+	var filenames := DirAccess.get_files_at(PRESET_DIR)
+	filenames.sort()
+	for filename in filenames:
 		if filename.ends_with(".tres"):
-			preset_select.add_item(filename.get_basename())
-			preset_select.set_item_metadata(preset_select.item_count - 1, PRESET_DIR.path_join(filename))
+			var path := PRESET_DIR.path_join(filename)
+			var preset := ResourceLoader.load(path) as TrackData
+			preset_select.add_item(preset.title if preset != null else filename.get_basename())
+			preset_select.set_item_metadata(preset_select.item_count - 1, path)
 
 func _load_preset() -> void:
 	if preset_select.item_count == 0:

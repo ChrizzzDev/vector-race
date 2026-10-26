@@ -1,0 +1,39 @@
+[gd_resource type="Resource" script_class="TrackData" load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://scripts/track/track_data.gd" id="1_track"]
+[ext_resource type="Script" path="res://scripts/track/track_piece_data.gd" id="2_piece"]
+
+[sub_resource type="Resource" id="Resource_start"]
+script = ExtResource("2_piece")
+kind = 3
+cell = Vector2i(4, 2)
+rotation = 2
+
+[sub_resource type="Resource" id="Resource_wide"]
+script = ExtResource("2_piece")
+kind = 2
+cell = Vector2i(4, 3)
+rotation = 0
+
+[sub_resource type="Resource" id="Resource_straight"]
+script = ExtResource("2_piece")
+kind = 0
+cell = Vector2i(6, 4)
+rotation = 1
+
+[sub_resource type="Resource" id="Resource_finish"]
+script = ExtResource("2_piece")
+kind = 4
+cell = Vector2i(7, 4)
+rotation = 1
+
+[resource]
+script = ExtResource("1_track")
+title = "Media · Frenada"
+pieces = Array[ExtResource("2_piece")]([SubResource("Resource_start"), SubResource("Resource_wide"), SubResource("Resource_straight"), SubResource("Resource_finish")])
+medal_time_limit = 9.0
+brake_zone_start = 0.30
+brake_zone_end = 0.55
+target_finish_speed = 2.0
+finish_speed_tolerance = 0.30
+planning_speed = 2.8

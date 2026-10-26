@@ -1,0 +1,39 @@
+[gd_resource type="Resource" script_class="TrackData" load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://scripts/track/track_data.gd" id="1_track"]
+[ext_resource type="Script" path="res://scripts/track/track_piece_data.gd" id="2_piece"]
+
+[sub_resource type="Resource" id="Resource_start"]
+script = ExtResource("2_piece")
+kind = 3
+cell = Vector2i(5, 7)
+rotation = 0
+
+[sub_resource type="Resource" id="Resource_straight_1"]
+script = ExtResource("2_piece")
+kind = 0
+cell = Vector2i(5, 6)
+rotation = 0
+
+[sub_resource type="Resource" id="Resource_straight_2"]
+script = ExtResource("2_piece")
+kind = 0
+cell = Vector2i(5, 5)
+rotation = 0
+
+[sub_resource type="Resource" id="Resource_finish"]
+script = ExtResource("2_piece")
+kind = 4
+cell = Vector2i(5, 4)
+rotation = 0
+
+[resource]
+script = ExtResource("1_track")
+title = "Fácil · Llegada"
+pieces = Array[ExtResource("2_piece")]([SubResource("Resource_start"), SubResource("Resource_straight_1"), SubResource("Resource_straight_2"), SubResource("Resource_finish")])
+medal_time_limit = 12.0
+brake_zone_start = 0.20
+brake_zone_end = 0.80
+target_finish_speed = 1.5
+finish_speed_tolerance = 0.50
+planning_speed = 2.0

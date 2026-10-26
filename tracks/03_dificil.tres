@@ -1,0 +1,69 @@
+[gd_resource type="Resource" script_class="TrackData" load_steps=11 format=3]
+
+[ext_resource type="Script" path="res://scripts/track/track_data.gd" id="1_track"]
+[ext_resource type="Script" path="res://scripts/track/track_piece_data.gd" id="2_piece"]
+
+[sub_resource type="Resource" id="Resource_start"]
+script = ExtResource("2_piece")
+kind = 3
+cell = Vector2i(3, 6)
+rotation = 0
+
+[sub_resource type="Resource" id="Resource_straight_1"]
+script = ExtResource("2_piece")
+kind = 0
+cell = Vector2i(3, 5)
+rotation = 0
+
+[sub_resource type="Resource" id="Resource_straight_0"]
+script = ExtResource("2_piece")
+kind = 0
+cell = Vector2i(3, 4)
+rotation = 0
+
+[sub_resource type="Resource" id="Resource_corner"]
+script = ExtResource("2_piece")
+kind = 1
+cell = Vector2i(3, 3)
+rotation = 1
+
+[sub_resource type="Resource" id="Resource_straight_2"]
+script = ExtResource("2_piece")
+kind = 0
+cell = Vector2i(4, 3)
+rotation = 1
+
+[sub_resource type="Resource" id="Resource_straight_3"]
+script = ExtResource("2_piece")
+kind = 0
+cell = Vector2i(5, 3)
+rotation = 1
+
+[sub_resource type="Resource" id="Resource_wide"]
+script = ExtResource("2_piece")
+kind = 2
+cell = Vector2i(6, 3)
+rotation = 2
+
+[sub_resource type="Resource" id="Resource_straight_4"]
+script = ExtResource("2_piece")
+kind = 0
+cell = Vector2i(7, 5)
+rotation = 0
+
+[sub_resource type="Resource" id="Resource_finish"]
+script = ExtResource("2_piece")
+kind = 4
+cell = Vector2i(7, 6)
+rotation = 2
+
+[resource]
+script = ExtResource("1_track")
+title = "Difícil · Dos curvas"
+pieces = Array[ExtResource("2_piece")]([SubResource("Resource_start"), SubResource("Resource_straight_1"), SubResource("Resource_straight_0"), SubResource("Resource_corner"), SubResource("Resource_straight_2"), SubResource("Resource_straight_3"), SubResource("Resource_wide"), SubResource("Resource_straight_4"), SubResource("Resource_finish")])
+medal_time_limit = 8.0
+brake_zone_start = 0.58
+brake_zone_end = 0.72
+target_finish_speed = 1.8
+finish_speed_tolerance = 0.15
+planning_speed = 3.4
