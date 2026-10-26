@@ -64,3 +64,13 @@ func ports() -> Array[Vector2]:
 	if kind == Kind.FINISH:
 		return [path.get_point_position(0)]
 	return [path.get_point_position(0), path.get_point_position(path.point_count - 1)]
+
+func port_direction(index: int) -> Vector2:
+	# Dirección hacia fuera de la pieza en cada puerto.
+	var path := curve()
+	if kind == Kind.START:
+		return (path.get_point_position(1) - path.get_point_position(0)).normalized()
+	if kind == Kind.FINISH or index == 0:
+		return (path.get_point_position(0) - path.get_point_position(1)).normalized()
+	var last := path.point_count - 1
+	return (path.get_point_position(last) - path.get_point_position(last - 1)).normalized()

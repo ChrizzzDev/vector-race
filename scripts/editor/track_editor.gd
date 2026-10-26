@@ -11,6 +11,7 @@ var hovered_cell := Vector2i(-1, -1)
 var ghost: TrackPieceView
 var pieces_root: Node3D
 var debug_overlay: TrackDebugOverlay
+var cut_marker: MeshInstance3D
 var decorations: TrackDecorationView
 var backdrop: MountainBackdrop
 var car: PreviewCar
@@ -109,6 +110,13 @@ func _build_world() -> void:
 	debug_overlay = TrackDebugOverlay.new()
 	debug_overlay.visible = false
 	add_child(debug_overlay)
+	cut_marker = MeshInstance3D.new()
+	var cut_material := StandardMaterial3D.new()
+	cut_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	cut_material.albedo_color = UITheme.MAGENTA
+	cut_material.no_depth_test = true
+	cut_marker.material_override = cut_material
+	add_child(cut_marker)
 	decorations = TrackDecorationView.new()
 	add_child(decorations)
 	zone_view = BrakeZoneView.new()
@@ -623,10 +631,36 @@ func _refresh_views() -> void:
 func _show_validation() -> void:
 	var result := TrackValidator.validate(track)
 	_set_status(result.message)
+	_show_cut_marker(result)
 	if result.ok:
 		zone_view.show_zone(result.points, track.brake_zone_start, track.brake_zone_end)
 	else:
 		zone_view.visible = false
+
+func _show_cut_marker(result: Dictionary) -> void:
+	cut_marker.visible = not result.ok and result.cut_cell.x >= 0
+	if not cut_marker.visible:
+		return
+	var cell: Vector2i = result.cut_cell
+	var side: int = result.cut_size
+	var x := float(cell.x)
+	var z := float(cell.y)
+	var corners := [Vector2(x, z), Vector2(x + side, z), Vector2(x + side, z + side), Vector2(x, z + side)]
+	var mesh := ImmediateMesh.new()
+	mesh.surface_begin(Mesh.PRIMITIVE_LINES)
+	for i in range(4):
+		var start: Vector2 = corners[i]
+		var finish: Vector2 = corners[(i + 1) % 4]
+		mesh.surface_add_vertex(Vector3(start.x, 0.16, start.y))
+		mesh.surface_add_vertex(Vector3(finish.x, 0.16, finish.y))
+	var point: Vector2 = result.cut_point
+	for segment in [[Vector2(-0.14, -0.14), Vector2(0.14, 0.14)], [Vector2(-0.14, 0.14), Vector2(0.14, -0.14)]]:
+		var a: Vector2 = point + segment[0]
+		var b: Vector2 = point + segment[1]
+		mesh.surface_add_vertex(Vector3(a.x, 0.16, a.y))
+		mesh.surface_add_vertex(Vector3(b.x, 0.16, b.y))
+	mesh.surface_end()
+	cut_marker.mesh = mesh
 
 func _set_status(message: String) -> void:
 	status_label.text = message
