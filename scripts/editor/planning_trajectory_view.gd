@@ -2,6 +2,7 @@ class_name PlanningTrajectoryView
 extends Node3D
 
 var line: MeshInstance3D
+var real_line: MeshInstance3D
 var seconds_root: Node3D
 var vectors_root: Node3D
 var numbers_root: Node3D
@@ -9,11 +10,17 @@ var final_ghost: GhostCar
 var cyan_material: StandardMaterial3D
 var red_material: StandardMaterial3D
 var gold_material: StandardMaterial3D
+var magenta_material: StandardMaterial3D
 var teacher_mode := false
+var real_samples := PackedVector2Array()
+var real_times := PackedFloat32Array()
+var next_real_sample := 0.1
 
 func _ready() -> void:
 	line = MeshInstance3D.new()
 	add_child(line)
+	real_line = MeshInstance3D.new()
+	add_child(real_line)
 	seconds_root = Node3D.new()
 	add_child(seconds_root)
 	vectors_root = Node3D.new()
@@ -25,6 +32,7 @@ func _ready() -> void:
 	cyan_material = _line_material(UITheme.CYAN)
 	red_material = _line_material(UITheme.error_color())
 	gold_material = _line_material(UITheme.GOLD)
+	magenta_material = _line_material(UITheme.MAGENTA)
 	visible = false
 
 func set_teacher_mode(enabled: bool) -> void:
@@ -86,6 +94,11 @@ func clear() -> void:
 	visible = false
 	if line != null:
 		line.mesh = null
+	if real_line != null:
+		real_line.mesh = null
+	real_samples.clear()
+	real_times.clear()
+	next_real_sample = 0.1
 	if final_ghost != null:
 		final_ghost.stop()
 	if seconds_root != null:
@@ -97,6 +110,45 @@ func clear() -> void:
 			for child in root.get_children():
 				root.remove_child(child)
 				child.queue_free()
+
+func start_real(point: Vector2) -> void:
+	real_samples = PackedVector2Array([point])
+	real_times = PackedFloat32Array([0.0])
+	next_real_sample = 0.1
+	if real_line != null:
+		real_line.mesh = null
+	visible = true
+
+func append_real(point: Vector2, elapsed: float, force: bool = false) -> void:
+	if not force and elapsed + 0.0001 < next_real_sample:
+		return
+	if real_samples.is_empty():
+		start_real(point)
+	if real_times[real_times.size() - 1] < elapsed - 0.0001:
+		real_samples.append(point)
+		real_times.append(elapsed)
+	next_real_sample = floorf(elapsed * 10.0 + 0.0001) * 0.1 + 0.1
+	var mesh := ImmediateMesh.new()
+	_append_path(mesh, real_samples, 0, real_samples.size() - 1, magenta_material)
+	real_line.mesh = mesh
+
+func maximum_error(prediction: Dictionary) -> float:
+	var samples: PackedVector2Array = prediction.samples
+	var times: PackedFloat32Array = prediction.times
+	if samples.is_empty() or real_samples.is_empty():
+		return INF
+	var maximum := 0.0
+	var cursor := 0
+	for i in range(real_samples.size()):
+		var elapsed := real_times[i]
+		while cursor + 1 < times.size() and times[cursor + 1] < elapsed:
+			cursor += 1
+		var expected := samples[cursor]
+		if cursor + 1 < times.size():
+			var duration := times[cursor + 1] - times[cursor]
+			expected = samples[cursor].lerp(samples[cursor + 1], clampf((elapsed - times[cursor]) / maxf(duration, 0.0001), 0.0, 1.0))
+		maximum = maxf(maximum, real_samples[i].distance_to(expected))
+	return maximum
 
 func _draw_vector(point: Vector2, vector: Vector2, color: Color, material: Material, letter: String, factor: float) -> void:
 	if vector.length() < 0.01:

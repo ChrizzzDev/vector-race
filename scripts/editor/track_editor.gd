@@ -34,6 +34,9 @@ var planning_prediction: PlanningPrediction
 var planning_trajectory: PlanningTrajectoryView
 var planning_route := PackedVector2Array()
 var predicted_result: Dictionary = {}
+var planned_run := false
+var planned_duration := 0.0
+var plan_comparison_shown := false
 var attempt: RaceAttempt
 var race_checkpoints: Array[Dictionary] = []
 var race_surfaces: Array[Dictionary] = []
@@ -91,6 +94,7 @@ var audio: AudioStreamPlayer
 var invalid_audio: AudioStreamPlayer
 var invalid_flash: ColorRect
 var invalid_message: Label
+var prediction_error_label: Label
 var invalid_feedback_tween: Tween
 var invalid_flash_tween: Tween
 var shake_mode_select: OptionButton
@@ -391,6 +395,19 @@ func _build_ui() -> void:
 	invalid_message.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	invalid_message.visible = false
 	layer.add_child(invalid_message)
+	prediction_error_label = Label.new()
+	prediction_error_label.theme = ui_theme
+	prediction_error_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	prediction_error_label.anchor_right = 1.0
+	prediction_error_label.offset_left = 16.0
+	prediction_error_label.offset_right = -16.0
+	prediction_error_label.offset_top = 105.0
+	prediction_error_label.offset_bottom = 160.0
+	prediction_error_label.add_theme_font_size_override("font_size", 32)
+	prediction_error_label.add_theme_color_override("font_color", UITheme.GOLD)
+	prediction_error_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	prediction_error_label.visible = false
+	layer.add_child(prediction_error_label)
 	fall_label = Label.new()
 	fall_label.theme = ui_theme
 	fall_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1290,6 +1307,17 @@ func _start_drive(source: Control = null) -> void:
 	if track.brake_zone_start >= track.brake_zone_end:
 		_invalid_action("La zona de frenado debe tener inicio y final distintos.")
 		return
+	planned_run = source == planning_panel
+	plan_comparison_shown = false
+	prediction_error_label.visible = false
+	planned_duration = 0.0
+	if planned_run:
+		for block in planning_panel.blocks:
+			planned_duration += float(maxi(1, roundi(float(block.duration) * 60.0))) / 60.0
+		race_car.control_query = Callable(self, "_planned_controls_at")
+	else:
+		race_car.control_query = Callable()
+		planning_trajectory.clear()
 	car.visible = false
 	race_mode = true
 	practice_mode = false
@@ -1323,11 +1351,35 @@ func _begin_attempt(points: PackedVector2Array) -> void:
 	attempt.configure(points, track.brake_zone_start, track.brake_zone_end, track.medal_time_limit, track.target_finish_speed, track.finish_speed_tolerance)
 	road_limits.configure(track)
 	race_car.begin(points)
+	if planned_run and planning_challenge != null:
+		var direction := planning_challenge.initial_velocity.normalized()
+		race_car.physics.reset(planning_challenge.initial_position, atan2(direction.x, -direction.y))
+		race_car.physics.velocity = planning_challenge.initial_velocity
+		race_car._update_pose()
+		planning_trajectory.start_real(race_car.physics.position)
+		plan_comparison_shown = false
+		prediction_error_label.visible = false
 	vector_arrows.show_state(race_car.physics)
 	attempt.record_start(race_car.physics)
 	ghost_car.replay(previous_positions, previous_headings)
 	vector_panel.set_practice(practice_mode)
 	vector_panel.show_attempt(attempt)
+
+func _planned_controls_at(elapsed: float) -> Dictionary:
+	var tick := floori(elapsed * 60.0 + 0.0001)
+	var end_tick := 0
+	for block in planning_panel.blocks:
+		end_tick += maxi(1, roundi(float(block.duration) * 60.0))
+		if tick < end_tick:
+			var kind := int(block.kind)
+			return {
+				"throttle": clampf(float(block.acceleration) / CarPhysics.DRIVE_ACCEL, 0.0, 1.0) if kind == PlanningPanel.ControlKind.ACCELERATE else 0.0,
+				"brake": kind == PlanningPanel.ControlKind.BRAKE,
+				"brake_strength": clampf(float(block.acceleration) / CarPhysics.BRAKE_DECEL, 0.0, 1.0),
+				"steering": 0.0,
+				"drifting": false,
+			}
+	return {"throttle": 0.0, "brake": false, "brake_strength": 1.0, "steering": 0.0, "drifting": false}
 
 func _surface_at_position(point: Vector2) -> SurfaceZoneData:
 	var nearest: SurfaceZoneData
@@ -1394,6 +1446,8 @@ func _on_car_advanced(state: CarPhysics, braking: bool) -> void:
 		return
 	var previous_progress := attempt.progress
 	attempt.observe(state, braking, 1.0 / float(Engine.physics_ticks_per_second), road_limits.distance_to_road(state.position))
+	if planned_run:
+		planning_trajectory.append_real(state.position, attempt.elapsed)
 	while next_checkpoint_index < race_checkpoints.size():
 		var checkpoint: Dictionary = race_checkpoints[next_checkpoint_index]
 		if previous_progress >= checkpoint.progress or attempt.progress < checkpoint.progress or attempt.distance_to_road > TrackPieceData.ROAD_HALF_WIDTH:
@@ -1409,12 +1463,34 @@ func _on_car_advanced(state: CarPhysics, braking: bool) -> void:
 	ghost_car.advance()
 	vector_panel.show_attempt(attempt)
 	if not attempt.stayed_on_road:
+		if planned_run:
+			_show_plan_comparison()
 		_start_fall()
 		return
 	if attempt.finished:
 		race_car.end_drive()
 		ghost_car.stop()
+		if planned_run:
+			_show_plan_comparison()
 		_celebrate_finish(state.position)
+	elif planned_run and attempt.elapsed >= planned_duration - 0.0001:
+		race_car.end_drive()
+		_show_plan_comparison()
+
+func _show_plan_comparison() -> void:
+	if plan_comparison_shown or predicted_result.is_empty():
+		return
+	plan_comparison_shown = true
+	planning_trajectory.append_real(race_car.physics.position, attempt.elapsed, true)
+	var maximum := planning_trajectory.maximum_error(predicted_result)
+	prediction_error_label.text = "¡PREDICCIÓN PERFECTA!" if maximum < 0.1 else "ERROR MÁXIMO: %.2f CELDAS" % maximum
+	prediction_error_label.visible = true
+	prediction_error_label.pivot_offset = prediction_error_label.size * 0.5
+	prediction_error_label.scale = Vector2.ONE * 0.65
+	prediction_error_label.modulate.a = 0.0
+	var pop := create_tween().set_parallel(true)
+	pop.tween_property(prediction_error_label, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	pop.tween_property(prediction_error_label, "modulate:a", 1.0, 0.18)
 
 func _activate_checkpoint(checkpoint: Dictionary) -> void:
 	var data: CheckpointData = checkpoint.data
@@ -1627,6 +1703,10 @@ func _forget_ghost() -> void:
 
 func _exit_drive() -> void:
 	race_car.surface_query = Callable()
+	race_car.control_query = Callable()
+	planned_run = false
+	prediction_error_label.visible = false
+	planning_trajectory.clear()
 	race_surfaces.clear()
 	r_held = false
 	practice_mode = false

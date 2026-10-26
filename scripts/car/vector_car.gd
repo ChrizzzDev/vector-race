@@ -21,6 +21,8 @@ var body_anchor: Node3D
 var fall_meshes: Array[MeshInstance3D] = []
 var using_imported_model := false
 var surface_query: Callable
+var control_query: Callable
+var control_time := 0.0
 var last_surface: SurfaceZoneData
 var active_pad: SurfaceZoneData
 var pad_remaining := 0.0
@@ -253,6 +255,7 @@ func begin(points: PackedVector2Array) -> void:
 		return
 	var direction := (points[1] - points[0]).normalized()
 	physics.reset(points[0], atan2(direction.x, -direction.y))
+	control_time = 0.0
 	last_surface = null
 	active_pad = null
 	pad_remaining = 0.0
@@ -310,7 +313,18 @@ func _physics_process(delta: float) -> void:
 	var brake := Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN)
 	var steering := float(int(Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT)) - int(Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)))
 	var drifting := Input.is_key_pressed(KEY_SPACE)
-	physics.step(delta, float(throttle), brake, steering, drifting)
+	var brake_strength := 1.0
+	if control_query.is_valid():
+		var controls: Dictionary = control_query.call(control_time)
+		throttle = float(controls.throttle) > 0.0
+		brake = bool(controls.brake)
+		steering = float(controls.steering)
+		drifting = bool(controls.drifting)
+		brake_strength = float(controls.brake_strength)
+		physics.step(delta, float(controls.throttle), brake, steering, drifting, brake_strength)
+	else:
+		physics.step(delta, float(throttle), brake, steering, drifting)
+	control_time += delta
 	_update_pose()
 	_update_visuals(delta, steering, throttle)
 	_update_skid_feedback()
