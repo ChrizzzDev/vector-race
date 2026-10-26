@@ -31,6 +31,7 @@ var race_checkpoints: Array[Dictionary] = []
 var next_checkpoint_index := 0
 var best_splits := {}
 var green_checkpoint_combo := 0
+var checkpoint_hitstop_generation := 0
 var road_limits := TrackRoadLimits.new()
 var best_progress := 0.0
 var falling := false
@@ -1139,6 +1140,15 @@ func _activate_checkpoint(checkpoint: Dictionary) -> void:
 		if (view as CheckpointView).host_cell == data.host_cell:
 			(view as CheckpointView).activate()
 			break
+	_spawn_confetti(checkpoint.point)
+	ShakeService.shake(0.045, 0.09)
+	checkpoint_hitstop_generation += 1
+	var this_hitstop := checkpoint_hitstop_generation
+	Engine.time_scale = 0.18
+	get_tree().create_timer(0.05, true, false, true).timeout.connect(func() -> void:
+		if this_hitstop == checkpoint_hitstop_generation:
+			Engine.time_scale = 1.0
+	)
 
 func _split_track_key() -> String:
 	var signature := track.title
@@ -1168,6 +1178,7 @@ func _save_best_splits() -> void:
 	config.save("user://checkpoint_splits.cfg")
 
 func _start_fall() -> void:
+	checkpoint_hitstop_generation += 1
 	falling = true
 	fall_generation += 1
 	var this_fall := fall_generation
@@ -1266,6 +1277,7 @@ func _archive_attempt() -> void:
 func _restart_attempt() -> void:
 	if not race_mode:
 		return
+	checkpoint_hitstop_generation += 1
 	falling = false
 	fall_generation += 1
 	Engine.time_scale = 1.0
@@ -1284,6 +1296,7 @@ func _forget_ghost() -> void:
 	best_progress = 0.0
 
 func _exit_drive() -> void:
+	checkpoint_hitstop_generation += 1
 	falling = false
 	fall_generation += 1
 	Engine.time_scale = 1.0
