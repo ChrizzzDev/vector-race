@@ -238,6 +238,7 @@ func _build_ui() -> void:
 	name_input = LineEdit.new()
 	name_input.text = "mi_pista"
 	name_input.placeholder_text = "Nombre de la pista"
+	name_input.tooltip_text = name_input.text
 	name_input.custom_minimum_size.x = 120
 	name_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top_row.add_child(name_input)
@@ -252,7 +253,10 @@ func _build_ui() -> void:
 	name_display.offset_right = -10.0
 	name_input.add_theme_color_override("font_uneditable_color", Color.TRANSPARENT)
 	name_input.add_theme_color_override("font_color", Color.TRANSPARENT)
-	name_input.text_changed.connect(func(value: String) -> void: name_display.text = value)
+	name_input.text_changed.connect(func(value: String) -> void:
+		name_display.text = value
+		name_input.tooltip_text = value
+	)
 	name_input.focus_entered.connect(func() -> void:
 		name_display.visible = false
 		name_input.remove_theme_color_override("font_color")
@@ -1200,6 +1204,7 @@ func _load_track(path: String) -> void:
 	_forget_ghost()
 	name_input.text = track.title
 	name_display.text = track.title
+	name_input.tooltip_text = track.title
 	_refresh_views()
 
 func _preview_route() -> void:
