@@ -2,6 +2,7 @@ class_name TrackDecorationView
 extends Node3D
 
 const KIT := "res://assets/track_kit/"
+const EDGE_GAP := 0.16
 
 func rebuild(track: TrackData) -> void:
 	for child in get_children():
@@ -11,53 +12,76 @@ func rebuild(track: TrackData) -> void:
 	limits.configure(track)
 	for piece in track.pieces:
 		var path := piece.curve()
-		var middle := _point_on_path(path, 0.5)
-		var tangent := (path.get_point_position(path.point_count - 1) - path.get_point_position(0)).normalized()
-		var normal := Vector2(-tangent.y, tangent.x)
 		match piece.kind:
 			TrackPieceData.Kind.START:
-				_place_near(limits, "pitsGarage", middle, normal, 1.25, tangent)
-				_place_near(limits, "flagGreen", middle, normal, 0.7, tangent)
+				_place(track, limits, path, 0.5, 1, "pitsGarage", 0.5, true)
+				_place(track, limits, path, 0.5, -1, "flagCheckersSmall", 0.08)
 			TrackPieceData.Kind.FINISH:
-				_place_near(limits, "flagCheckersSmall", middle, normal, 0.68, tangent)
+				_place(track, limits, path, 0.5, 1, "flagCheckersSmall", 0.08)
 			TrackPieceData.Kind.CORNER, TrackPieceData.Kind.WIDE_CORNER:
-				_place_near(limits, "barrierRed", middle, normal, 0.68, tangent)
-				_place_near(limits, "barrierWhite", middle, -normal, 0.68, tangent)
+				for fraction in [0.25, 0.5, 0.75]:
+					_place(track, limits, path, fraction, 1, "barrierRed", 0.07)
+					_place(track, limits, path, fraction, -1, "barrierWhite", 0.07)
 			TrackPieceData.Kind.STRAIGHT:
 				if (piece.cell.x + piece.cell.y) % 3 == 0:
-					_place_near(limits, "fenceStraight", middle, normal, 0.72, tangent)
+					_place(track, limits, path, 0.5, 1, "fenceStraight", 0.04)
 				if (piece.cell.x + piece.cell.y) % 5 == 0:
-					_place_near(limits, "tent", middle, -normal, 1.35, tangent)
+					_place(track, limits, path, 0.5, -1, "lightPostLarge", 0.10)
+				if (piece.cell.x + piece.cell.y) % 7 == 0:
+					_place(track, limits, path, 0.5, -1, "tent", 0.5, true)
 
-func _point_on_path(path: Curve2D, fraction: float) -> Vector2:
-	return path.sample_baked(path.get_baked_length() * fraction)
-
-func _place_near(limits: TrackRoadLimits, name: String, center: Vector2, normal: Vector2, offset: float, tangent: Vector2) -> void:
-	for side in [1.0, -1.0]:
-		var point: Vector2 = center + normal * offset * float(side)
-		if point.x < 0.25 or point.y < 0.25 or point.x > TrackValidator.WIDTH - 0.25 or point.y > TrackValidator.HEIGHT - 0.25:
-			continue
-		if limits.distance_to_road(point) < 0.57:
-			continue
-		var scene := load(KIT + name + ".glb") as PackedScene
-		if scene == null:
-			return
-		var holder := Node3D.new()
-		holder.position = Vector3(point.x, 0.01, point.y)
-		holder.rotation.y = -atan2(tangent.y, tangent.x)
-		add_child(holder)
-		var model := scene.instantiate() as Node3D
-		model.position = _center_offset(name)
-		holder.add_child(model)
+func _place(track: TrackData, limits: TrackRoadLimits, path: Curve2D, fraction: float, side: int, name: String, half_depth: float, building: bool = false) -> void:
+	var length := path.get_baked_length()
+	var distance := length * fraction
+	var center := path.sample_baked(distance)
+	var before := path.sample_baked(maxf(0.0, distance - 0.04))
+	var after := path.sample_baked(minf(length, distance + 0.04))
+	var tangent := (after - before).normalized()
+	var normal := Vector2(-tangent.y, tangent.x) * float(side)
+	var offset := TrackPieceData.ROAD_HALF_WIDTH + EDGE_GAP + half_depth
+	var point := center + normal * offset
+	if not _fits(track, limits, point, offset, building):
 		return
+	var scene := load(KIT + name + ".glb") as PackedScene
+	if scene == null:
+		return
+	var holder := Node3D.new()
+	holder.position = Vector3(point.x, 0.01, point.y)
+	holder.rotation.y = -atan2(tangent.y, tangent.x)
+	add_child(holder)
+	var model := scene.instantiate() as Node3D
+	model.position = _center_offset(name)
+	holder.add_child(model)
+
+func _fits(track: TrackData, limits: TrackRoadLimits, point: Vector2, offset: float, building: bool) -> bool:
+	var border := 0.5 if building else 0.1
+	if point.x < border or point.y < border or point.x > TrackValidator.WIDTH - border or point.y > TrackValidator.HEIGHT - border:
+		return false
+	if limits.distance_to_road(point) < offset - 0.05:
+		return false
+	if not building:
+		return true
+	# El edificio completo debe quedar en celdas libres.
+	for dx in [-0.45, 0.45]:
+		for dy in [-0.45, 0.45]:
+			var corner := point + Vector2(dx, dy)
+			if corner.x < 0.0 or corner.y < 0.0 or corner.x >= TrackValidator.WIDTH or corner.y >= TrackValidator.HEIGHT:
+				return false
+			if limits.distance_to_road(corner) <= TrackPieceData.ROAD_HALF_WIDTH + 0.05:
+				return false
+			var cell := Vector2i(floori(corner.x), floori(corner.y))
+			for piece in track.pieces:
+				if cell.x >= piece.cell.x and cell.y >= piece.cell.y and cell.x < piece.cell.x + piece.footprint() and cell.y < piece.cell.y + piece.footprint():
+					return false
+	return true
 
 func _center_offset(name: String) -> Vector3:
-	# Compensa el pivote común de los GLB y centra cada accesorio en su soporte.
+	# Compensa el pivote común del kit y centra cada accesorio en el suelo.
 	match name:
 		"barrierRed", "barrierWhite": return Vector3(0.225, 0.0, 0.7115)
 		"fenceStraight": return Vector3(-0.15, 0.0, 0.66725)
 		"flagCheckersSmall": return Vector3(0.255, 0.0, 0.66)
-		"flagGreen": return Vector3(0.238, 0.0, 0.668)
+		"lightPostLarge": return Vector3(0.35, 0.0, 0.619)
 		"pitsGarage": return Vector3(-0.15, 0.0, 1.105)
 		"tent": return Vector3(-0.15, 0.0, 1.15)
 	return Vector3.ZERO
