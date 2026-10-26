@@ -2,7 +2,7 @@ extends Node3D
 
 const SAVE_DIR := "user://tracks"
 const PRESET_DIR := "res://tracks"
-const PIECE_NAMES := ["Recta", "Curva 90°", "Curva amplia", "Inicio", "Meta"]
+const PIECE_NAMES := ["Recta", "Curva 90°", "Curva amplia", "Salida", "Meta", "Borrar"]
 
 var track := TrackData.new()
 var selected_kind := TrackPieceData.Kind.STRAIGHT
@@ -37,7 +37,10 @@ var planning_panel: PlanningPanel
 var status_label: Label
 var name_input: LineEdit
 var preset_select: OptionButton
-var piece_buttons: Array[Button] = []
+var piece_buttons: Array[PieceCard] = []
+var bottom_bar: CutPanel
+var bottom_bar_home := Vector2.ZERO
+var bar_tween: Tween
 var audio: AudioStreamPlayer
 var invalid_audio: AudioStreamPlayer
 var invalid_flash: ColorRect
@@ -119,7 +122,7 @@ func _build_ui() -> void:
 	editor_panel = CutPanel.new()
 	editor_panel.theme = ui_theme
 	editor_panel.position = Vector2(16, 16)
-	editor_panel.custom_minimum_size = Vector2(310, minf(get_viewport().get_visible_rect().size.y - 32.0, 620.0))
+	editor_panel.custom_minimum_size = Vector2(310, minf(get_viewport().get_visible_rect().size.y - 176.0, 500.0))
 	layer.add_child(editor_panel)
 	var editor_scroll := ScrollContainer.new()
 	editor_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -131,22 +134,12 @@ func _build_ui() -> void:
 	var heading := Label.new()
 	heading.text = "VECTOR RACE · EDITOR"
 	column.add_child(heading)
-	var piece_grid := GridContainer.new()
-	piece_grid.columns = 2
-	column.add_child(piece_grid)
-	for i in range(PIECE_NAMES.size()):
-		var piece_button := Button.new()
-		piece_button.text = "%d · %s" % [i + 1, PIECE_NAMES[i]]
-		piece_button.custom_minimum_size = Vector2(120, 32)
-		piece_button.pressed.connect(_on_piece_selected.bind(i))
-		piece_grid.add_child(piece_button)
-		piece_buttons.append(piece_button)
 	var rotate_button := Button.new()
 	rotate_button.text = "Rotar pieza (R)"
 	rotate_button.pressed.connect(_rotate_piece)
 	column.add_child(rotate_button)
 	var hint := Label.new()
-	hint.text = "Clic: colocar · Derecho: borrar\n1–5: pieza · R: rotar"
+	hint.text = "Clic: colocar · Derecho: borrar\n1–6: pieza o borrar · R: rotar"
 	column.add_child(hint)
 	var motion_label := Label.new()
 	motion_label.text = "Vibración de cámara"
@@ -211,6 +204,7 @@ func _build_ui() -> void:
 	planning_panel.prediction_submitted.connect(_on_prediction_submitted)
 	planning_panel.drive_requested.connect(_drive_from_plan)
 	planning_panel.back_requested.connect(_cancel_planning)
+	_build_piece_bar(layer)
 	_install_button_motion(layer)
 	_update_piece_buttons()
 	transition_overlay = ColorRect.new()
@@ -253,12 +247,47 @@ func _build_ui() -> void:
 	fall_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	fall_label.visible = false
 	layer.add_child(fall_label)
+	call_deferred("_animate_piece_bar", true)
+
+func _build_piece_bar(layer: CanvasLayer) -> void:
+	bottom_bar = CutPanel.new()
+	bottom_bar.theme = ui_theme
+	bottom_bar.custom_minimum_size = Vector2(780, 128)
+	bottom_bar.size = Vector2(780, 128)
+	var viewport_size := get_viewport().get_visible_rect().size
+	bottom_bar_home = Vector2((viewport_size.x - 780.0) * 0.5, viewport_size.y - 144.0)
+	bottom_bar.position = bottom_bar_home
+	layer.add_child(bottom_bar)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	bottom_bar.add_child(row)
+	for i in range(PIECE_NAMES.size()):
+		var card := PieceCard.new()
+		card.piece_kind = i if i < TrackPieceData.Kind.FINISH + 1 else -1
+		card.hotkey = i + 1
+		card.title = PIECE_NAMES[i]
+		card.pressed.connect(_on_piece_selected.bind(i))
+		row.add_child(card)
+		piece_buttons.append(card)
+
+func _animate_piece_bar(show: bool) -> void:
+	if bar_tween != null and bar_tween.is_running():
+		bar_tween.kill()
+	bottom_bar.visible = true
+	bottom_bar.position = bottom_bar_home + Vector2(0, 105 if show else 0)
+	bottom_bar.modulate.a = 0.0 if show else 1.0
+	bar_tween = create_tween().set_parallel(true)
+	bar_tween.tween_property(bottom_bar, "position", bottom_bar_home if show else bottom_bar_home + Vector2(0, 105), UITheme.PANEL_DURATION).set_trans(Tween.TRANS_BACK if show else Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT if show else Tween.EASE_IN)
+	bar_tween.tween_property(bottom_bar, "modulate:a", 1.0 if show else 0.0, UITheme.PANEL_DURATION)
+	if not show:
+		bar_tween.finished.connect(func() -> void: bottom_bar.visible = false)
 
 func _transition_panels(outgoing: Control, incoming: Control) -> void:
 	if panel_tween != null and panel_tween.is_running():
 		panel_tween.kill()
 	if overlay_tween != null and overlay_tween.is_running():
 		overlay_tween.kill()
+	_animate_piece_bar(incoming == editor_panel)
 	for panel in [editor_panel, planning_panel, vector_panel]:
 		if panel != outgoing and panel != incoming:
 			panel.visible = false
@@ -290,6 +319,9 @@ func _install_button_motion(root: Node) -> void:
 	if root is BaseButton:
 		var animation := ButtonMotion.new()
 		animation.name = "ButtonMotion"
+		if root is PieceCard:
+			animation.hover_lift = 8.0
+			animation.selected_drop = 5.0
 		root.add_child(animation)
 	for child in root.get_children():
 		if child is ButtonMotion:
@@ -300,7 +332,8 @@ func _update_piece_buttons() -> void:
 	for i in range(piece_buttons.size()):
 		var animation := piece_buttons[i].get_node_or_null("ButtonMotion") as ButtonMotion
 		if animation != null:
-			animation.set_selected(i == selected_kind)
+			animation.set_selected(i == selected_kind or i == 5 and selected_kind == -1)
+		piece_buttons[i].set_selected_visual(i == selected_kind or i == 5 and selected_kind == -1)
 
 func _build_sound() -> void:
 	audio = AudioStreamPlayer.new()
@@ -399,7 +432,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.keycode == KEY_R:
 			_rotate_piece()
 			get_viewport().set_input_as_handled()
-		elif event.keycode >= KEY_1 and event.keycode <= KEY_5:
+		elif event.keycode >= KEY_1 and event.keycode <= KEY_6:
 			_on_piece_selected(event.keycode - KEY_1)
 			get_viewport().set_input_as_handled()
 	if event is InputEventMouseButton and event.pressed:
@@ -407,7 +440,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		if not _inside(cell):
 			return
 		if event.button_index == MOUSE_BUTTON_LEFT:
-			_place_piece(cell)
+			if selected_kind == -1:
+				_erase_piece(cell)
+			else:
+				_place_piece(cell)
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
 			_erase_piece(cell)
 		get_viewport().set_input_as_handled()
@@ -430,13 +466,16 @@ func _update_ghost() -> void:
 	for child in ghost.get_children():
 		ghost.remove_child(child)
 		child.queue_free()
+	if selected_kind == -1:
+		ghost.visible = false
+		return
 	var footprint := 2 if selected_kind == TrackPieceData.Kind.WIDE_CORNER else 1
 	ghost.visible = _inside(hovered_cell) and hovered_cell.x + footprint <= TrackValidator.WIDTH and hovered_cell.y + footprint <= TrackValidator.HEIGHT
 	if ghost.visible:
 		ghost.setup(TrackPieceData.new(selected_kind, hovered_cell, selected_rotation), true)
 
 func _on_piece_selected(index: int) -> void:
-	selected_kind = index
+	selected_kind = -1 if index == 5 else index
 	_update_piece_buttons()
 	_update_ghost()
 

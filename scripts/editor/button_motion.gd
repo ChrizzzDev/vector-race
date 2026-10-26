@@ -7,6 +7,9 @@ var hovered := false
 var held := false
 var motion: Tween
 var sound: AudioStreamPlayer
+var hover_lift := 0.0
+var selected_drop := 0.0
+var base_y := 0.0
 
 func _ready() -> void:
 	button = get_parent() as BaseButton
@@ -14,6 +17,7 @@ func _ready() -> void:
 		return
 	button.pivot_offset = button.size * 0.5
 	button.resized.connect(func() -> void: button.pivot_offset = button.size * 0.5)
+	call_deferred("_capture_base_y")
 	button.mouse_entered.connect(_on_enter)
 	button.mouse_exited.connect(_on_exit)
 	button.button_down.connect(_on_down)
@@ -26,6 +30,11 @@ func set_selected(value: bool) -> void:
 	selected = value
 	button.self_modulate = UITheme.CYAN if selected else UITheme.INK
 	_animate(0.94 if selected else 1.06 if hovered else 1.0, false)
+
+func _capture_base_y() -> void:
+	base_y = button.position.y
+	if selected and selected_drop > 0.0:
+		button.position.y = base_y + selected_drop
 
 func _on_enter() -> void:
 	hovered = true
@@ -54,6 +63,9 @@ func _animate(target: float, bounce: bool) -> void:
 		motion.kill()
 	motion = create_tween()
 	motion.tween_property(button, "scale", Vector2.ONE * target, UITheme.BOUNCE_DURATION if bounce else UITheme.HOVER_DURATION).set_trans(Tween.TRANS_BACK if bounce else Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	if hover_lift > 0.0 or selected_drop > 0.0:
+		var wanted_y := base_y + (selected_drop if selected else -hover_lift if hovered else 0.0)
+		motion.parallel().tween_property(button, "position:y", wanted_y, UITheme.BOUNCE_DURATION if bounce else UITheme.HOVER_DURATION).set_trans(Tween.TRANS_BACK if bounce else Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 
 func _make_click() -> AudioStreamWAV:
 	var stream := AudioStreamWAV.new()
