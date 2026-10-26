@@ -481,7 +481,8 @@ func _layout_floating_ui() -> void:
 	for card in piece_buttons:
 		card.custom_minimum_size = Vector2(card_width, card_height)
 		card.queue_redraw()
-	bottom_bar.size = Vector2(bar_width, card_height + UITheme.PANEL_PADDING * 2.0)
+	var bar_height := maxf(ceilf(card_height) + UITheme.PANEL_PADDING * 2.0, bottom_bar.get_combined_minimum_size().y)
+	bottom_bar.size = Vector2(bar_width, bar_height)
 	bottom_bar.anchor_left = 0.5
 	bottom_bar.anchor_right = 0.5
 	bottom_bar.anchor_top = 1.0
@@ -489,7 +490,7 @@ func _layout_floating_ui() -> void:
 	bottom_bar.offset_left = -bar_width * 0.5
 	bottom_bar.offset_right = bar_width * 0.5
 	bottom_bar.offset_bottom = -EDITOR_MARGIN
-	bottom_bar.offset_top = -EDITOR_MARGIN - card_height - UITheme.PANEL_PADDING * 2.0
+	bottom_bar.offset_top = -EDITOR_MARGIN - bar_height
 	bottom_bar_home = bottom_bar.position
 	hud_home = Vector2(viewport_size.x - 267.0, viewport_size.y - 184.0)
 	if bar_tween == null or not bar_tween.is_running():
@@ -665,7 +666,7 @@ func _process(delta: float) -> void:
 		_update_ghost()
 
 func _update_camera(delta: float) -> void:
-	var focus := Vector3(track.grid_origin.x + track.grid_width * 0.5, 0.0, track.grid_origin.y + track.grid_height * 0.5)
+	var focus := _editor_track_center()
 	var desired_size := _editor_camera_size()
 	if race_mode:
 		focus = Vector3(race_car.physics.position.x, 0.0, race_car.physics.position.y)
@@ -676,7 +677,7 @@ func _update_camera(delta: float) -> void:
 	else:
 		desired_size *= editor_zoom
 		var viewport_size := get_viewport().get_visible_rect().size
-		var free_center := Vector2((16.0 + viewport_size.x - 262.0) * 0.5, (100.0 + viewport_size.y - 144.0) * 0.5)
+		var free_center := _editor_free_rect().get_center()
 		var shift := free_center - viewport_size * 0.5
 		focus -= camera.global_transform.basis.x * (shift.x * desired_size / viewport_size.y)
 		focus += camera.global_transform.basis.y * (shift.y * desired_size / viewport_size.y)
@@ -688,13 +689,50 @@ func _update_camera(delta: float) -> void:
 
 func _editor_camera_size() -> float:
 	var viewport_size := get_viewport().get_visible_rect().size
-	var free_width := maxf(viewport_size.x - 278.0, 320.0)
-	var free_height := maxf(viewport_size.y - 244.0, 240.0)
+	var free_rect := _editor_free_rect()
 	var right := camera.global_transform.basis.x
 	var up := camera.global_transform.basis.y
-	var projected_width := absf(right.x) * track.grid_width + absf(right.z) * track.grid_height
-	var projected_height := absf(up.x) * track.grid_width + absf(up.z) * track.grid_height
-	return maxf((projected_width + 1.2) * viewport_size.y / free_width, (projected_height + 1.2) * viewport_size.y / free_height)
+	var projected_width := 0.0
+	var projected_height := 0.0
+	if track.pieces.is_empty():
+		projected_width = absf(right.x) * track.grid_width + absf(right.z) * track.grid_height
+		projected_height = absf(up.x) * track.grid_width + absf(up.z) * track.grid_height
+	else:
+		var min_right := INF
+		var max_right := -INF
+		var min_up := INF
+		var max_up := -INF
+		for piece in track.pieces:
+			var side := piece.footprint()
+			for dx in [0, side]:
+				for dz in [0, side]:
+					var corner := Vector3(piece.cell.x + dx, 0.0, piece.cell.y + dz)
+					var horizontal := corner.dot(right)
+					var vertical := corner.dot(up)
+					min_right = minf(min_right, horizontal)
+					max_right = maxf(max_right, horizontal)
+					min_up = minf(min_up, vertical)
+					max_up = maxf(max_up, vertical)
+		projected_width = max_right - min_right
+		projected_height = max_up - min_up
+	return maxf(5.5, maxf((projected_width + 2.0) * viewport_size.y / free_rect.size.x, (projected_height + 2.0) * viewport_size.y / free_rect.size.y))
+
+func _editor_track_center() -> Vector3:
+	if track.pieces.is_empty():
+		return Vector3(track.grid_origin.x + track.grid_width * 0.5, 0.0, track.grid_origin.y + track.grid_height * 0.5)
+	var min_cell := Vector2(INF, INF)
+	var max_cell := Vector2(-INF, -INF)
+	for piece in track.pieces:
+		var side := piece.footprint()
+		min_cell = min_cell.min(Vector2(piece.cell))
+		max_cell = max_cell.max(Vector2(piece.cell + Vector2i(side, side)))
+	return Vector3((min_cell.x + max_cell.x) * 0.5, 0.0, (min_cell.y + max_cell.y) * 0.5)
+
+func _editor_free_rect() -> Rect2:
+	var top := editor_panel.position.y + editor_panel.size.y + EDITOR_MARGIN
+	var bottom := bottom_bar.position.y - EDITOR_MARGIN
+	var right := editor_actions.position.x - EDITOR_MARGIN
+	return Rect2(Vector2(EDITOR_MARGIN, top), Vector2(maxf(right - EDITOR_MARGIN, 1.0), maxf(bottom - top, 1.0)))
 
 func _track_camera_size() -> float:
 	if track.pieces.is_empty():
