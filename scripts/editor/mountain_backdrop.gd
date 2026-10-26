@@ -1,20 +1,25 @@
 class_name MountainBackdrop
 extends Node3D
 
-const GRID := 72
-const CELL_SIZE := 1.5
-const ORIGIN := Vector2(-48.0, -46.0)
+const GRID := 96
+const CELL_SIZE := 1.35
+const ORIGIN := Vector2(-55.0, -50.0)
 
 var noise := FastNoiseLite.new()
+var detail_noise := FastNoiseLite.new()
 var cloud_root: Node3D
 var cloud_phase := 0.0
 var triangle_count := GRID * GRID * 2
 
 func _ready() -> void:
 	noise.seed = 1701
-	noise.frequency = 0.045
+	noise.frequency = 0.018
 	noise.fractal_type = FastNoiseLite.FRACTAL_FBM
-	noise.fractal_octaves = 4
+	noise.fractal_octaves = 3
+	detail_noise.seed = 9127
+	detail_noise.frequency = 0.07
+	detail_noise.fractal_type = FastNoiseLite.FRACTAL_FBM
+	detail_noise.fractal_octaves = 2
 	_build_sky()
 	_build_terrain()
 	_build_clouds()
@@ -32,8 +37,8 @@ func _build_sky() -> void:
 	atmosphere.sky = sky
 	atmosphere.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	atmosphere.fog_enabled = true
-	atmosphere.fog_light_color = Color("6d829e")
-	atmosphere.fog_density = 0.008
+	atmosphere.fog_light_color = Color("728aa4")
+	atmosphere.fog_density = 0.012
 	var world := WorldEnvironment.new()
 	world.environment = atmosphere
 	add_child(world)
@@ -72,15 +77,22 @@ func _build_terrain() -> void:
 	add_child(terrain)
 
 func _height_at(x: float, z: float) -> float:
-	var ridge := 1.0 - absf(noise.get_noise_2d(x, z))
-	var detail := noise.get_noise_2d(x + 291.0, z - 481.0)
-	return minf(-3.2, -11.0 + ridge * ridge * 7.5 + detail * 1.6)
+	var broad := noise.get_noise_2d(x, z)
+	var ridge_wave := sin(x * 0.11 + z * 0.035 + broad * 2.5) * cos(z * 0.10 - x * 0.025 + broad * 1.4)
+	var ridge := pow(0.5 + 0.5 * ridge_wave, 1.2)
+	var raw_height := -12.5 + ridge * 9.5 + broad * 3.0 + detail_noise.get_noise_2d(x, z) * 1.0
+	var dx := maxf(0.0, maxf(-x, x - TrackValidator.WIDTH))
+	var dz := maxf(0.0, maxf(-z, z - TrackValidator.HEIGHT))
+	var fade := clampf(Vector2(dx, dz).length() / 5.0, 0.0, 1.0)
+	fade = fade * fade * (3.0 - 2.0 * fade)
+	return minf(-2.3, lerpf(-3.4, raw_height, fade))
 
 func _append_triangle(vertices: PackedVector3Array, normals: PackedVector3Array, colors: PackedColorArray, a: Vector3, b: Vector3, c: Vector3) -> void:
 	var normal := (b - a).cross(c - a).normalized()
 	var level := (a.y + b.y + c.y) / 3.0
-	var amount := clampf(inverse_lerp(-11.0, -3.2, level), 0.0, 1.0)
-	var color := Color("172640").lerp(Color("54769d"), amount / 0.75) if amount < 0.75 else Color("54769d").lerp(Color("eaf4ff"), (amount - 0.75) / 0.25)
+	var rock := smoothstep(-11.5, -5.2, level)
+	var snow := smoothstep(-4.4, -2.5, level)
+	var color := Color("12243f").lerp(Color("66819b"), rock).lerp(Color("edf5ff"), snow)
 	for point in [a, b, c]:
 		vertices.append(point)
 		normals.append(normal)

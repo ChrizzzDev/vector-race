@@ -143,6 +143,8 @@ func _build_world() -> void:
 	camera.current = true
 	var light := DirectionalLight3D.new()
 	light.rotation_degrees = Vector3(-55, -30, 0)
+	light.shadow_enabled = true
+	light.light_angular_distance = 2.0
 	add_child(light)
 
 func _build_ui() -> void:
