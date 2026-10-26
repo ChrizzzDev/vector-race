@@ -1,8 +1,8 @@
 class_name TrackData
 extends Resource
 
-const BASE_WIDTH := 12
-const BASE_HEIGHT := 9
+const BASE_WIDTH := 11
+const BASE_HEIGHT := 8
 const MAX_WIDTH := 24
 const MAX_HEIGHT := 18
 
@@ -12,8 +12,8 @@ const MAX_HEIGHT := 18
 @export var surface_zones: Array[SurfaceZoneData] = []
 @export_group("Cuadrícula")
 @export var grid_origin := Vector2i.ZERO
-@export_range(12, 24, 1) var grid_width := BASE_WIDTH
-@export_range(9, 18, 1) var grid_height := BASE_HEIGHT
+@export_range(11, 24, 1) var grid_width := BASE_WIDTH
+@export_range(8, 18, 1) var grid_height := BASE_HEIGHT
 
 func can_fit_piece(piece: TrackPieceData) -> bool:
 	var minimum := Vector2i(mini(grid_origin.x, piece.cell.x), mini(grid_origin.y, piece.cell.y))
