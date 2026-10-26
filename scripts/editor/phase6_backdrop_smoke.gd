@@ -21,10 +21,18 @@ func _check(editor: Node) -> void:
 	if atmosphere == null or not atmosphere.environment.fog_enabled or atmosphere.environment.sky == null:
 		_fail("Faltan cielo degradado o niebla")
 		return
+	if atmosphere.environment.fog_density > 0.008:
+		_fail("La niebla oculta el relieve")
+		return
+	var sides := [Vector2(-9.0, 4.5), Vector2(21.0, 4.5), Vector2(6.0, -9.0), Vector2(6.0, 18.0)]
+	for point in sides:
+		if float(backdrop.call("_height_at", point.x, point.y)) < -9.0:
+			_fail("Falta cordillera visible en uno de los cuatro lados")
+			return
 	if backdrop.cloud_root.get_child_count() != 12:
 		_fail("Faltan nubes móviles")
 		return
-	print("OK: montañas planas, 10368 triángulos, cielo, niebla y nubes")
+	print("OK: cordilleras en cuatro lados, ", backdrop.triangle_count, " triángulos, cielo y niebla")
 	quit(0)
 
 func _fail(message: String) -> void:

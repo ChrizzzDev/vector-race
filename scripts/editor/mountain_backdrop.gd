@@ -13,11 +13,11 @@ var triangle_count := GRID * GRID * 2
 
 func _ready() -> void:
 	noise.seed = 1701
-	noise.frequency = 0.018
+	noise.frequency = 0.025
 	noise.fractal_type = FastNoiseLite.FRACTAL_FBM
 	noise.fractal_octaves = 3
 	detail_noise.seed = 9127
-	detail_noise.frequency = 0.07
+	detail_noise.frequency = 0.095
 	detail_noise.fractal_type = FastNoiseLite.FRACTAL_FBM
 	detail_noise.fractal_octaves = 2
 	_build_sky()
@@ -26,10 +26,10 @@ func _ready() -> void:
 
 func _build_sky() -> void:
 	var sky_material := ProceduralSkyMaterial.new()
-	sky_material.sky_top_color = Color("111b35")
-	sky_material.sky_horizon_color = Color("586985")
-	sky_material.ground_horizon_color = Color("51637d")
-	sky_material.ground_bottom_color = Color("16233d")
+	sky_material.sky_top_color = Color("0a102c")
+	sky_material.sky_horizon_color = Color("22204a")
+	sky_material.ground_horizon_color = Color("201c47")
+	sky_material.ground_bottom_color = Color("0d1230")
 	var sky := Sky.new()
 	sky.sky_material = sky_material
 	var atmosphere := Environment.new()
@@ -37,8 +37,8 @@ func _build_sky() -> void:
 	atmosphere.sky = sky
 	atmosphere.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	atmosphere.fog_enabled = true
-	atmosphere.fog_light_color = Color("728aa4")
-	atmosphere.fog_density = 0.018
+	atmosphere.fog_light_color = Color("211c48")
+	atmosphere.fog_density = 0.005
 	var world := WorldEnvironment.new()
 	world.environment = atmosphere
 	add_child(world)
@@ -78,21 +78,22 @@ func _build_terrain() -> void:
 
 func _height_at(x: float, z: float) -> float:
 	var broad := noise.get_noise_2d(x, z)
-	var ridge_wave := sin(x * 0.11 + z * 0.035 + broad * 2.5) * cos(z * 0.10 - x * 0.025 + broad * 1.4)
-	var ridge := pow(0.5 + 0.5 * ridge_wave, 1.2)
-	var raw_height := -11.5 + ridge * 10.0 + broad * 3.2 + detail_noise.get_noise_2d(x, z) * 1.8
+	var detail := detail_noise.get_noise_2d(x, z)
 	var dx := maxf(0.0, maxf(-x, x - TrackValidator.WIDTH))
 	var dz := maxf(0.0, maxf(-z, z - TrackValidator.HEIGHT))
-	var fade := clampf(Vector2(dx, dz).length() / 4.0, 0.0, 1.0)
-	fade = fade * fade * (3.0 - 2.0 * fade)
-	return minf(-1.25, lerpf(-2.6, raw_height, fade))
+	var distance := Vector2(dx, dz).length()
+	# Una cordillera anular rodea los cuatro bordes sin sobresalir de la plataforma.
+	var ridge := exp(-pow((distance - 9.0) / 13.0, 2.0))
+	var raw_height := -15.0 + ridge * (10.0 + broad * 5.0) + detail * 3.8
+	var fade := smoothstep(0.0, 3.0, distance)
+	return minf(-3.2, lerpf(-3.4, raw_height, fade))
 
 func _append_triangle(vertices: PackedVector3Array, normals: PackedVector3Array, colors: PackedColorArray, a: Vector3, b: Vector3, c: Vector3) -> void:
 	var normal := (b - a).cross(c - a).normalized()
 	var level := (a.y + b.y + c.y) / 3.0
-	var rock := smoothstep(-10.5, -4.5, level)
-	var snow := smoothstep(-3.0, -1.35, level)
-	var color := Color("10213e").lerp(Color("667f99"), rock).lerp(Color("edf5ff"), snow)
+	var rock := smoothstep(-12.0, -7.0, level)
+	var snow := smoothstep(-6.2, -3.4, level)
+	var color := Color("0b1734").lerp(Color("555f78"), rock).lerp(Color("e2edff"), snow)
 	for point in [a, b, c]:
 		vertices.append(point)
 		normals.append(normal)
