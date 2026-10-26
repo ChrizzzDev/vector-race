@@ -454,6 +454,7 @@ func _add_editor_action(title: String, accent: Color, action: Callable) -> void:
 	var blocker := ColorRect.new()
 	blocker.color = Color.TRANSPARENT
 	blocker.mouse_filter = Control.MOUSE_FILTER_STOP
+	blocker.mouse_default_cursor_shape = Control.CURSOR_FORBIDDEN
 	wrapper.add_child(blocker)
 	blocker.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	blocker.gui_input.connect(func(event: InputEvent) -> void:
