@@ -35,6 +35,8 @@ static func validate(track: TrackData) -> Dictionary:
 
 	var visited := {}
 	var route := PackedVector2Array()
+	var checkpoint_locations := {}
+	var route_distance := 0.0
 	var current := start_index
 	var entry_port := -1
 	while true:
@@ -43,11 +45,15 @@ static func validate(track: TrackData) -> Dictionary:
 		visited[current] = true
 		var piece := track.pieces[current]
 		var points := piece.curve().get_baked_points()
+		var piece_start_distance := route_distance
 		if entry_port == 1 and piece.kind != TrackPieceData.Kind.START:
 			points.reverse()
 		for point in points:
 			if route.is_empty() or route[route.size() - 1].distance_to(point) > EPSILON:
+				if not route.is_empty():
+					route_distance += route[route.size() - 1].distance_to(point)
 				route.append(point)
+		checkpoint_locations[piece.cell] = {"piece": piece, "progress": (piece_start_distance + route_distance) * 0.5, "point": piece.curve().sample_baked(piece.curve().get_baked_length() * 0.5)}
 		if current == finish_index:
 			break
 		var ports := piece.ports()
@@ -80,7 +86,22 @@ static func validate(track: TrackData) -> Dictionary:
 		entry_port = next_entry
 	if visited.size() != track.pieces.size():
 		return _failure("Hay piezas sin conectar a la ruta.")
-	return {"ok": true, "message": "Circuito conectado de inicio a meta.", "points": route}
+	var ordered_checkpoints: Array[Dictionary] = []
+	var last_progress := -1.0
+	var used_cells := {}
+	for checkpoint in track.checkpoints:
+		if used_cells.has(checkpoint.host_cell) or not checkpoint_locations.has(checkpoint.host_cell):
+			return _failure("Checkpoint duplicado o sin carretera en (%d, %d)." % [checkpoint.host_cell.x, checkpoint.host_cell.y], checkpoint.host_cell)
+		used_cells[checkpoint.host_cell] = true
+		var location: Dictionary = checkpoint_locations[checkpoint.host_cell]
+		var host: TrackPieceData = location.piece
+		if host.kind not in [TrackPieceData.Kind.STRAIGHT, TrackPieceData.Kind.CORNER, TrackPieceData.Kind.WIDE_CORNER]:
+			return _failure("El checkpoint debe estar sobre una recta o curva.", checkpoint.host_cell)
+		if location.progress <= last_progress + EPSILON:
+			return _failure("Los checkpoints no siguen el orden de la ruta en (%d, %d)." % [checkpoint.host_cell.x, checkpoint.host_cell.y], checkpoint.host_cell)
+		last_progress = location.progress
+		ordered_checkpoints.append({"data": checkpoint, "progress": location.progress, "point": location.point})
+	return {"ok": true, "message": "Circuito conectado de inicio a meta.", "points": route, "checkpoints": ordered_checkpoints}
 
 static func _failure(message: String, cell: Vector2i = Vector2i(-1, -1), size: int = 1, point: Vector2 = Vector2.ZERO) -> Dictionary:
 	return {"ok": false, "message": message, "points": PackedVector2Array(), "cut_cell": cell, "cut_size": size, "cut_point": point}

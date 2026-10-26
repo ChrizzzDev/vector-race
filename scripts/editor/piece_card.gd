@@ -33,7 +33,12 @@ func _draw() -> void:
 	draw_polyline(edge, border, 3.0 if selected_visual else 2.0, true)
 	var font := get_theme_default_font()
 	draw_string(font, Vector2(9, 19), str(hotkey), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, UITheme.GOLD)
-	if piece_kind < 0:
+	if piece_kind == -2:
+		draw_line(Vector2(36, 70), Vector2(36, 37), UITheme.GOLD, 4, true)
+		draw_line(Vector2(80, 70), Vector2(80, 37), UITheme.GOLD, 4, true)
+		draw_line(Vector2(36, 37), Vector2(80, 37), UITheme.GOLD, 4, true)
+		draw_circle(Vector2(58, 37), 6, UITheme.MAGENTA)
+	elif piece_kind < 0:
 		draw_line(Vector2(42, 35), Vector2(76, 65), UITheme.MAGENTA, 8, true)
 		draw_line(Vector2(76, 35), Vector2(42, 65), UITheme.MAGENTA, 8, true)
 	else:

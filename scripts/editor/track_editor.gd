@@ -2,7 +2,7 @@ extends Node3D
 
 const SAVE_DIR := "user://tracks"
 const PRESET_DIR := "res://tracks"
-const PIECE_NAMES := ["Recta", "Curva 90°", "Curva amplia", "Salida", "Meta", "Borrar"]
+const PIECE_NAMES := ["Recta", "Curva 90°", "Curva amplia", "Salida", "Meta", "Checkpoint", "Borrar"]
 
 var track := TrackData.new()
 var selected_kind := TrackPieceData.Kind.STRAIGHT
@@ -10,6 +10,8 @@ var selected_rotation := 0
 var hovered_cell := Vector2i(-1, -1)
 var ghost: TrackPieceView
 var pieces_root: Node3D
+var checkpoints_root: Node3D
+var checkpoint_ghost: CheckpointView
 var editor_ground: MeshInstance3D
 var editor_platform: MeshInstance3D
 var editor_grid: MeshInstance3D
@@ -118,6 +120,11 @@ func _build_world() -> void:
 
 	pieces_root = Node3D.new()
 	add_child(pieces_root)
+	checkpoints_root = Node3D.new()
+	add_child(checkpoints_root)
+	checkpoint_ghost = CheckpointView.new()
+	add_child(checkpoint_ghost)
+	checkpoint_ghost.visible = false
 	debug_overlay = TrackDebugOverlay.new()
 	debug_overlay.visible = false
 	add_child(debug_overlay)
@@ -424,15 +431,16 @@ func _build_piece_bar(layer: CanvasLayer) -> void:
 	bottom_bar.position = bottom_bar_home
 	layer.add_child(bottom_bar)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
+	row.add_theme_constant_override("separation", 6)
 	bottom_bar.add_child(row)
 	for i in range(PIECE_NAMES.size()):
 		var card := PieceCard.new()
-		card.piece_kind = i if i < TrackPieceData.Kind.FINISH + 1 else -1
-		card.hotkey = i + 1
+		card.piece_kind = i if i < TrackPieceData.Kind.FINISH + 1 else -2 if i == 5 else -1
+		card.hotkey = 6 if i == 6 else 7 if i == 5 else i + 1
 		card.title = PIECE_NAMES[i]
 		card.pressed.connect(_on_piece_selected.bind(i))
 		row.add_child(card)
+		card.custom_minimum_size.x = 102
 		piece_buttons.append(card)
 
 func _animate_piece_bar(show: bool) -> void:
@@ -525,8 +533,8 @@ func _update_piece_buttons() -> void:
 	for i in range(piece_buttons.size()):
 		var animation := piece_buttons[i].get_node_or_null("ButtonMotion") as ButtonMotion
 		if animation != null:
-			animation.set_selected(i == selected_kind or i == 5 and selected_kind == -1)
-		piece_buttons[i].set_selected_visual(i == selected_kind or i == 5 and selected_kind == -1)
+			animation.set_selected(i == selected_kind or i == 5 and selected_kind == -2 or i == 6 and selected_kind == -1)
+		piece_buttons[i].set_selected_visual(i == selected_kind or i == 5 and selected_kind == -2 or i == 6 and selected_kind == -1)
 
 func _build_sound() -> void:
 	audio = AudioStreamPlayer.new()
@@ -676,8 +684,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.keycode == KEY_R:
 			_rotate_piece()
 			get_viewport().set_input_as_handled()
-		elif event.keycode >= KEY_1 and event.keycode <= KEY_6:
-			_on_piece_selected(event.keycode - KEY_1)
+		elif event.keycode >= KEY_1 and event.keycode <= KEY_7:
+			_on_piece_selected(5 if event.keycode == KEY_7 else 6 if event.keycode == KEY_6 else event.keycode - KEY_1)
 			get_viewport().set_input_as_handled()
 	if event is InputEventMouseButton and event.pressed:
 		var cell := _mouse_cell()
@@ -713,11 +721,19 @@ func _inside(cell: Vector2i) -> bool:
 	return cell.x >= track.grid_origin.x and cell.y >= track.grid_origin.y and cell.x < track.grid_origin.x + track.grid_width and cell.y < track.grid_origin.y + track.grid_height
 
 func _update_ghost() -> void:
+	checkpoint_ghost.visible = false
 	for child in ghost.get_children():
 		ghost.remove_child(child)
 		child.queue_free()
 	if selected_kind == -1:
 		ghost.visible = false
+		return
+	if selected_kind == -2:
+		ghost.visible = false
+		var host := _piece_at_cell(hovered_cell)
+		if host != null and host.kind in [TrackPieceData.Kind.STRAIGHT, TrackPieceData.Kind.CORNER, TrackPieceData.Kind.WIDE_CORNER] and not _has_checkpoint(host.cell):
+			checkpoint_ghost.setup(host, true)
+			checkpoint_ghost.visible = true
 		return
 	var candidate := TrackPieceData.new(selected_kind, hovered_cell, selected_rotation)
 	ghost.visible = _inside(hovered_cell) and track.can_fit_piece(candidate)
@@ -725,7 +741,7 @@ func _update_ghost() -> void:
 		ghost.setup(candidate, true)
 
 func _on_piece_selected(index: int) -> void:
-	selected_kind = -1 if index == 5 else index
+	selected_kind = -1 if index == 6 else -2 if index == 5 else index
 	_update_piece_buttons()
 	_update_ghost()
 
@@ -734,6 +750,9 @@ func _rotate_piece() -> void:
 	_update_ghost()
 
 func _place_piece(cell: Vector2i) -> void:
+	if selected_kind == -2:
+		_place_checkpoint(cell)
+		return
 	var candidate := TrackPieceData.new(selected_kind, cell, selected_rotation)
 	if not _inside(cell) or not track.can_fit_piece(candidate):
 		_invalid_action("La pieza supera el límite de 24 × 18 celdas.")
@@ -770,11 +789,63 @@ func _place_piece(cell: Vector2i) -> void:
 func _overlaps(a: TrackPieceData, b: TrackPieceData) -> bool:
 	return a.cell.x < b.cell.x + b.footprint() and a.cell.x + a.footprint() > b.cell.x and a.cell.y < b.cell.y + b.footprint() and a.cell.y + a.footprint() > b.cell.y
 
+func _piece_at_cell(cell: Vector2i) -> TrackPieceData:
+	for piece in track.pieces:
+		if cell.x >= piece.cell.x and cell.y >= piece.cell.y and cell.x < piece.cell.x + piece.footprint() and cell.y < piece.cell.y + piece.footprint():
+			return piece
+	return null
+
+func _has_checkpoint(host_cell: Vector2i) -> bool:
+	for checkpoint in track.checkpoints:
+		if checkpoint.host_cell == host_cell:
+			return true
+	return false
+
+func _place_checkpoint(cell: Vector2i) -> void:
+	var host := _piece_at_cell(cell)
+	if host == null or host.kind not in [TrackPieceData.Kind.STRAIGHT, TrackPieceData.Kind.CORNER, TrackPieceData.Kind.WIDE_CORNER]:
+		_invalid_action("Coloca el checkpoint sobre una recta o curva.")
+		return
+	if _has_checkpoint(host.cell):
+		_invalid_action("Esta pieza ya tiene un checkpoint.")
+		return
+	track.checkpoints.append(CheckpointData.new(host.cell))
+	_rebuild_checkpoints()
+	_spawn_particles(host.center())
+	audio.pitch_scale = randf_range(1.0, 1.2)
+	audio.play()
+	_show_validation()
+	_update_ghost()
+
+func _rebuild_checkpoints() -> void:
+	for child in checkpoints_root.get_children():
+		checkpoints_root.remove_child(child)
+		child.queue_free()
+	for checkpoint in track.checkpoints:
+		var host := _piece_at_cell(checkpoint.host_cell)
+		if host == null:
+			continue
+		var view := CheckpointView.new()
+		checkpoints_root.add_child(view)
+		view.setup(host)
+
 func _erase_piece(cell: Vector2i) -> void:
+	var checkpoint_host := _piece_at_cell(cell)
+	if checkpoint_host != null and _has_checkpoint(checkpoint_host.cell):
+		for i in range(track.checkpoints.size()):
+			if track.checkpoints[i].host_cell == checkpoint_host.cell:
+				track.checkpoints.remove_at(i)
+				_rebuild_checkpoints()
+				_show_validation()
+				return
 	for i in range(track.pieces.size()):
 		var piece := track.pieces[i]
 		if cell.x >= piece.cell.x and cell.y >= piece.cell.y and cell.x < piece.cell.x + piece.footprint() and cell.y < piece.cell.y + piece.footprint():
 			track.pieces.remove_at(i)
+			for checkpoint_index in range(track.checkpoints.size() - 1, -1, -1):
+				if track.checkpoints[checkpoint_index].host_cell == piece.cell:
+					track.checkpoints.remove_at(checkpoint_index)
+			_rebuild_checkpoints()
 			debug_overlay.rebuild(track)
 			decorations.rebuild(track)
 			_forget_ghost()
@@ -814,6 +885,7 @@ func _refresh_views() -> void:
 		var view := TrackPieceView.new()
 		pieces_root.add_child(view)
 		view.setup(piece)
+	_rebuild_checkpoints()
 	debug_overlay.rebuild(track)
 	decorations.rebuild(track)
 	car.visible = false
