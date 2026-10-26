@@ -7,13 +7,17 @@ const ROAD_HALF_WIDTH := 0.45
 @export var kind: Kind = Kind.STRAIGHT
 @export var cell := Vector2i.ZERO
 @export_range(0, 3) var rotation: int = 0
-@export var escena_visual: PackedScene
+var _visual_override: PackedScene
+@export var escena_visual: PackedScene:
+	get:
+		return _visual_override if _visual_override != null else default_visual_scene(kind)
+	set(value):
+		_visual_override = value
 
 func _init(p_kind: Kind = Kind.STRAIGHT, p_cell: Vector2i = Vector2i.ZERO, p_rotation: int = 0) -> void:
 	kind = p_kind
 	cell = p_cell
 	rotation = posmod(p_rotation, 4)
-	escena_visual = default_visual_scene(kind)
 
 static func default_visual_scene(piece_kind: Kind) -> PackedScene:
 	var path := "res://assets/track_kit/roadStraight.glb"
