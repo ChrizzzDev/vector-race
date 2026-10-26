@@ -32,6 +32,7 @@ var surface_lateral_factor := 1.0
 var surface_brake_factor := 1.0
 var surface_sand_deceleration := 0.0
 var surface_pad_acceleration := Vector2.ZERO
+var surface_sand_acceleration := Vector2.ZERO
 var surface_name := "Ninguna"
 
 func reset(start_position: Vector2, start_heading: float) -> void:
@@ -53,6 +54,7 @@ func set_surface_effect(lateral_factor: float, brake_factor: float, sand_deceler
 	surface_brake_factor = clampf(brake_factor, 0.0, 1.0)
 	surface_sand_deceleration = maxf(sand_deceleration, 0.0)
 	surface_pad_acceleration = pad_acceleration
+	surface_sand_acceleration = Vector2.ZERO
 	surface_name = name
 
 func effective_brake_deceleration() -> float:
@@ -121,7 +123,8 @@ func step(dt: float, throttle: float, brake: bool, steering: float, drifting: bo
 		acceleration = acceleration.normalized() * grip_limit
 	# La arena frena en sentido contrario a v; el pad añade su vector propio.
 	if speed > 0.0 and surface_sand_deceleration > 0.0:
-		acceleration -= velocity / speed * minf(surface_sand_deceleration, speed / dt)
+		surface_sand_acceleration = -velocity / speed * minf(surface_sand_deceleration, speed / dt)
+		acceleration += surface_sand_acceleration
 	acceleration += surface_pad_acceleration
 
 	# El derrape aparece por exceso de fuerza lateral o al pulsar Espacio.

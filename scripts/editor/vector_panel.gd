@@ -132,6 +132,12 @@ func show_state(state: CarPhysics) -> void:
 		state.acceleration.x, state.acceleration.y, state.acceleration.length(),
 		drive_text, slip_text, state.stopping_distance()
 	]
+	telemetry.text += "\nZona: %s\na_pad = (%.2f, %.2f) celdas/s²\na_arena = (%.2f, %.2f) celdas/s²\nAgarre lateral ×%.2f · freno ×%.2f" % [
+		state.surface_name,
+		state.surface_pad_acceleration.x, state.surface_pad_acceleration.y,
+		state.surface_sand_acceleration.x, state.surface_sand_acceleration.y,
+		state.surface_lateral_factor, state.surface_brake_factor,
+	]
 
 func show_attempt(attempt: RaceAttempt) -> void:
 	var minutes := int(attempt.elapsed) / 60

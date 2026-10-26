@@ -18,7 +18,12 @@ func _check(editor: Node) -> void:
 	var state := CarPhysics.new()
 	state.velocity = Vector2(CarPhysics.MAX_SPEED, 0)
 	state.acceleration = Vector2(CarPhysics.TIRE_GRIP, 0)
+	state.set_surface_effect(0.45, 0.55, 0.0, Vector2(3.0, 0.0), "Aceite/hielo + pad")
 	gauges.show_state(state)
+	panel.show_state(state)
+	if not panel.telemetry.text.contains("Zona: Aceite/hielo + pad") or not panel.telemetry.text.contains("a_pad = (3.00, 0.00)"):
+		_fail("El modo profesor no muestra el efecto de superficie")
+		return
 	await create_timer(0.05).timeout
 	if gauges.target_speed != 1.0 or gauges.target_acceleration != 1.0 or gauges.shown_speed <= 0.0:
 		_fail("Los indicadores no responden al coche")
