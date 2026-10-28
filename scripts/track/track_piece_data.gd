@@ -1,7 +1,7 @@
 class_name TrackPieceData
 extends Resource
 
-enum Kind { STRAIGHT, CORNER, WIDE_CORNER, START, FINISH }
+enum Kind { STRAIGHT, CORNER, WIDE_CORNER, START, FINISH, S_CURVE }
 const ROAD_HALF_WIDTH := 0.45
 
 @export var kind: Kind = Kind.STRAIGHT
@@ -25,10 +25,11 @@ static func default_visual_scene(piece_kind: Kind) -> PackedScene:
 		Kind.CORNER: path = "res://assets/track_kit/roadCornerSmall.glb"
 		Kind.WIDE_CORNER: path = "res://assets/track_kit/roadCornerLarge.glb"
 		Kind.START: path = "res://assets/track_kit/roadStraightArrow.glb"
+		Kind.S_CURVE: path = "res://assets/track_kit/roadCurved.glb"
 	return load(path) as PackedScene
 
 func footprint() -> int:
-	return 2 if kind == Kind.WIDE_CORNER else 1
+	return 2 if kind in [Kind.WIDE_CORNER, Kind.S_CURVE] else 1
 
 func center() -> Vector2:
 	var half := float(footprint()) * 0.5
@@ -46,6 +47,12 @@ func curve() -> Curve2D:
 			local_points = [Vector2.ZERO, Vector2(0.0, -0.5)]
 		Kind.FINISH:
 			local_points = [Vector2(0.0, 0.5), Vector2.ZERO]
+		Kind.S_CURVE:
+			# Cambio lateral de una celda en dos celdas de avance, con tangentes casi verticales en ambos puertos.
+			for i in range(17):
+				var t := float(i) / 16.0
+				var shift := t * t * t * (t * (t * 6.0 - 15.0) + 10.0)
+				local_points.append(Vector2(-0.5 + shift, 1.0 - 2.0 * t))
 		Kind.CORNER, Kind.WIDE_CORNER:
 			# La curva 2×2 entra y sale por el centro de una celda del borde.
 			var radius := 1.5 if kind == Kind.WIDE_CORNER else 0.5

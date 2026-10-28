@@ -86,6 +86,7 @@ var name_input: LineEdit
 var name_display: Label
 var preset_select: OptionButton
 var piece_buttons: Array[PieceCard] = []
+var more_pieces_menu: MenuButton
 var piece_separators: Array[ColorRect] = []
 var bottom_bar: CutPanel
 var bottom_bar_home := Vector2.ZERO
@@ -509,7 +510,7 @@ func _layout_floating_ui() -> void:
 	editor_actions.offset_top = editor_actions.offset_bottom - 174.0
 	editor_actions_home = editor_actions.position
 	var bar_width := minf(PIECE_BAR_WIDTH, viewport_size.x - EDITOR_MARGIN * 2.0)
-	var card_width := (bar_width - 56.0 - 11.0 * 6.0 - 16.0) / 10.0
+	var card_width := (bar_width - 56.0 - 12.0 * 6.0 - 16.0 - 125.0) / 10.0
 	var card_height := clampf(card_width / 103.0 * 98.0, 72.0, 98.0)
 	for card in piece_buttons:
 		card.custom_minimum_size = Vector2(card_width, card_height)
@@ -539,6 +540,13 @@ func _build_piece_bar(layer: CanvasLayer) -> void:
 	row.add_theme_constant_override("separation", 6)
 	bottom_bar.add_child(row)
 	for i in [0, 1, 2, 3, 4, 5, 7, 8, 9, 6]:
+		if i == 7:
+			more_pieces_menu = MenuButton.new()
+			more_pieces_menu.text = "Más piezas ▾"
+			more_pieces_menu.custom_minimum_size.x = 125.0
+			more_pieces_menu.get_popup().add_item("Curva en S", TrackPieceData.Kind.S_CURVE)
+			more_pieces_menu.get_popup().id_pressed.connect(_select_extra_piece)
+			row.add_child(more_pieces_menu)
 		if i in [7, 6]:
 			var separator := ColorRect.new()
 			separator.color = UITheme.CYAN.darkened(0.5)
@@ -643,13 +651,20 @@ func _install_button_motion(root: Node) -> void:
 		_install_button_motion(child)
 
 func _update_piece_buttons() -> void:
-	var selected_index := selected_kind if selected_kind >= 0 else 6 if selected_kind == -1 else 5 if selected_kind == -2 else 4 - selected_kind
+	var selected_index := selected_kind if selected_kind >= 0 and selected_kind <= TrackPieceData.Kind.FINISH else 6 if selected_kind == -1 else 5 if selected_kind == -2 else 4 - selected_kind if selected_kind < -2 else -99
 	var display_order := [0, 1, 2, 3, 4, 5, 7, 8, 9, 6]
 	for i in range(piece_buttons.size()):
 		var animation := piece_buttons[i].get_node_or_null("ButtonMotion") as ButtonMotion
 		if animation != null:
 			animation.set_selected(display_order[i] == selected_index)
 		piece_buttons[i].set_selected_visual(display_order[i] == selected_index)
+	if more_pieces_menu != null:
+		more_pieces_menu.text = "Curva S ▾" if selected_kind == TrackPieceData.Kind.S_CURVE else "Más piezas ▾"
+
+func _select_extra_piece(kind: int) -> void:
+	selected_kind = kind
+	_update_piece_buttons()
+	_update_ghost()
 
 func _build_sound() -> void:
 	audio = AudioStreamPlayer.new()

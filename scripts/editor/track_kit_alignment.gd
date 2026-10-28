@@ -16,6 +16,10 @@ static func model_yaw(piece: TrackPieceData) -> float:
 	return -model_angle(piece)
 
 static func model_position(piece: TrackPieceData) -> Vector3:
+	if piece.kind == TrackPieceData.Kind.S_CURVE:
+		var source_center := Vector2(0.25, -1.0).rotated(model_angle(piece))
+		var aligned := piece.center() - source_center
+		return Vector3(aligned.x, 0.0, aligned.y)
 	var half := float(piece.footprint()) * 0.5
 	var source_center := Vector2(half, -half) + SOURCE_OFFSET
 	var rotated_center := source_center.rotated(model_angle(piece))
