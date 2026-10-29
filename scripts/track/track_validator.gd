@@ -96,7 +96,7 @@ static func validate(track: TrackData) -> Dictionary:
 		used_cells[checkpoint.host_cell] = true
 		var location: Dictionary = checkpoint_locations[checkpoint.host_cell]
 		var host: TrackPieceData = location.piece
-		if host.kind not in [TrackPieceData.Kind.STRAIGHT, TrackPieceData.Kind.CORNER, TrackPieceData.Kind.WIDE_CORNER, TrackPieceData.Kind.S_CURVE, TrackPieceData.Kind.LONG_STRAIGHT]:
+		if host.kind not in [TrackPieceData.Kind.STRAIGHT, TrackPieceData.Kind.CORNER, TrackPieceData.Kind.WIDE_CORNER, TrackPieceData.Kind.S_CURVE, TrackPieceData.Kind.LONG_STRAIGHT, TrackPieceData.Kind.WIDE_STRAIGHT]:
 			return _failure("El checkpoint debe estar sobre una recta o curva.", checkpoint.host_cell)
 		if location.progress <= last_progress + EPSILON:
 			return _failure("Los checkpoints no siguen el orden de la ruta en (%d, %d)." % [checkpoint.host_cell.x, checkpoint.host_cell.y], checkpoint.host_cell)
