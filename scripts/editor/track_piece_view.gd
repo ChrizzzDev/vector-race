@@ -66,6 +66,36 @@ func _add_width_surface(piece: TrackPieceData) -> void:
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	view.material_override = material
 	body.add_child(view)
+	_add_width_marks(piece)
+
+func _add_width_marks(piece: TrackPieceData) -> void:
+	var path := piece.curve()
+	var start := path.get_point_position(0)
+	var finish := path.get_point_position(path.point_count - 1)
+	var normal := (finish - start).normalized().orthogonal()
+	var mesh := ImmediateMesh.new()
+	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in range(8):
+		var start_fraction := float(i) / 8.0
+		var end_fraction := float(i + 1) / 8.0
+		var segment_start := start.lerp(finish, start_fraction)
+		var segment_finish := start.lerp(finish, end_fraction)
+		var start_width := piece.half_widths_at(start_fraction)
+		var end_width := piece.half_widths_at(end_fraction)
+		var color := Color("e13a3a") if i % 2 == 0 else Color("f5f0df")
+		_add_mark_segment(mesh, segment_start + normal * (start_width.x - 0.04), segment_finish + normal * (end_width.x - 0.04), 0.035, color)
+		_add_mark_segment(mesh, segment_start - normal * (start_width.y - 0.04), segment_finish - normal * (end_width.y - 0.04), 0.035, color)
+		if i % 2 == 0:
+			_add_mark_segment(mesh, segment_start.lerp(segment_finish, 0.15), segment_start.lerp(segment_finish, 0.85), 0.012, Color("f5f0df"))
+	mesh.surface_end()
+	var marks := MeshInstance3D.new()
+	marks.mesh = mesh
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	material.vertex_color_use_as_albedo = true
+	marks.material_override = material
+	body.add_child(marks)
 
 func _tint_ghost(node: Node, material: Material) -> void:
 	if node is MeshInstance3D:
