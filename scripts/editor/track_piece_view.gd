@@ -23,7 +23,7 @@ func setup(piece: TrackPieceData, ghost: bool = false) -> void:
 		_add_width_surface(piece)
 	else:
 		var extensions := MeshInstance3D.new()
-		extensions.mesh = _road_extensions(piece.curve())
+		extensions.mesh = _road_extensions(piece)
 		var asphalt := StandardMaterial3D.new()
 		asphalt.albedo_color = Color(0.267, 0.267, 0.267)
 		asphalt.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -104,7 +104,8 @@ func _tint_ghost(node: Node, material: Material) -> void:
 		_tint_ghost(child, material)
 
 # Solo se ensanchan los hombros: el centro, sus marcas y el resto del GLB se conservan.
-func _road_extensions(path: Curve2D) -> ArrayMesh:
+func _road_extensions(piece: TrackPieceData) -> ArrayMesh:
+	var path := piece.curve()
 	var vertices := PackedVector3Array()
 	var indices := PackedInt32Array()
 	var inner := TrackKitAlignment.ASPHALT_WIDTH * 0.5
@@ -117,6 +118,10 @@ func _road_extensions(path: Curve2D) -> ArrayMesh:
 		var normal := Vector2(-tangent.y, tangent.x)
 		for distance in [inner, outer, -inner, -outer]:
 			var edge: Vector2 = point + normal * float(distance)
+			if piece.kind == TrackPieceData.Kind.S_CURVE:
+				var end := piece.cell + piece.footprint_size()
+				edge.x = clampf(edge.x, float(piece.cell.x), float(end.x))
+				edge.y = clampf(edge.y, float(piece.cell.y), float(end.y))
 			vertices.append(Vector3(edge.x, TrackKitAlignment.ROAD_SURFACE_Y, edge.y))
 		if i > 0:
 			var base := i * 4
