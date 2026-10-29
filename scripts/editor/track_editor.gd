@@ -88,6 +88,7 @@ var name_display: Label
 var preset_select: OptionButton
 var piece_buttons: Array[PieceCard] = []
 var more_pieces_menu: MenuButton
+var more_pieces_anchor: Control
 var piece_separators: Array[ColorRect] = []
 var bottom_bar: CutPanel
 var bottom_bar_home := Vector2.ZERO
@@ -511,8 +512,10 @@ func _layout_floating_ui() -> void:
 	editor_actions.offset_top = editor_actions.offset_bottom - 174.0
 	editor_actions_home = editor_actions.position
 	var bar_width := minf(PIECE_BAR_WIDTH, viewport_size.x - EDITOR_MARGIN * 2.0)
-	var card_width := (bar_width - 56.0 - 12.0 * 6.0 - 16.0 - 125.0) / 10.0
+	var card_width := (bar_width - 56.0 - 12.0 * 6.0 - 16.0) / 11.0
 	var card_height := clampf(card_width / 103.0 * 98.0, 72.0, 98.0)
+	if more_pieces_anchor != null:
+		more_pieces_anchor.custom_minimum_size = Vector2(card_width, card_height)
 	for card in piece_buttons:
 		card.custom_minimum_size = Vector2(card_width, card_height)
 		card.queue_redraw()
@@ -541,16 +544,15 @@ func _build_piece_bar(layer: CanvasLayer) -> void:
 	row.add_theme_constant_override("separation", 6)
 	bottom_bar.add_child(row)
 	for i in [0, 1, 2, 3, 4, 5, 7, 8, 9, 6]:
-		if i == 7:
-			more_pieces_menu = MenuButton.new()
-			more_pieces_menu.text = "Más piezas ▾"
-			more_pieces_menu.custom_minimum_size.x = 125.0
-			more_pieces_menu.get_popup().add_item("Curva en S", TrackPieceData.Kind.S_CURVE)
-			more_pieces_menu.get_popup().add_item("Recta larga", TrackPieceData.Kind.LONG_STRAIGHT)
-			more_pieces_menu.get_popup().add_item("Recta ancha", TrackPieceData.Kind.WIDE_STRAIGHT)
-			more_pieces_menu.get_popup().add_item("Transición de ancho", TrackPieceData.Kind.WIDTH_TRANSITION)
-			more_pieces_menu.get_popup().id_pressed.connect(_select_extra_piece)
-			row.add_child(more_pieces_menu)
+		if i == 3:
+			var s_card := PieceCard.new()
+			s_card.piece_kind = TrackPieceData.Kind.S_CURVE
+			s_card.hotkey = -1
+			s_card.title = "Curva S"
+			s_card.tooltip_text = "Curva en S"
+			s_card.pressed.connect(_select_extra_piece.bind(TrackPieceData.Kind.S_CURVE))
+			row.add_child(s_card)
+			piece_buttons.append(s_card)
 		if i in [7, 6]:
 			var separator := ColorRect.new()
 			separator.color = UITheme.CYAN.darkened(0.5)
@@ -564,9 +566,42 @@ func _build_piece_bar(layer: CanvasLayer) -> void:
 		card.title = PIECE_NAMES[i]
 		card.tooltip_text = "%s · tecla %d" % [card.title, card.hotkey]
 		card.pressed.connect(_on_piece_selected.bind(i))
-		row.add_child(card)
+		if i == 0:
+			more_pieces_anchor = Control.new()
+			more_pieces_anchor.custom_minimum_size = Vector2(103, 98)
+			more_pieces_anchor.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			row.add_child(more_pieces_anchor)
+			card.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			more_pieces_anchor.add_child(card)
+			_build_straight_variant_menu(card)
+		else:
+			row.add_child(card)
 		card.custom_minimum_size = Vector2(103, 98)
 		piece_buttons.append(card)
+
+func _build_straight_variant_menu(card: PieceCard) -> void:
+	more_pieces_menu = MenuButton.new()
+	more_pieces_menu.text = "▾"
+	more_pieces_menu.tooltip_text = "Variantes de recta"
+	more_pieces_menu.focus_mode = Control.FOCUS_NONE
+	more_pieces_menu.anchor_left = 1.0
+	more_pieces_menu.anchor_right = 1.0
+	more_pieces_menu.offset_left = -28.0
+	more_pieces_menu.offset_right = -3.0
+	more_pieces_menu.offset_top = 3.0
+	more_pieces_menu.offset_bottom = 28.0
+	for state in ["normal", "hover", "pressed"]:
+		var style := StyleBoxFlat.new()
+		style.bg_color = UITheme.BACKGROUND.lightened(0.12 if state == "hover" else 0.06)
+		style.border_color = UITheme.GOLD if state == "hover" else UITheme.CYAN
+		style.set_border_width_all(1)
+		more_pieces_menu.add_theme_stylebox_override(state, style)
+	more_pieces_menu.get_popup().add_item("Recta", TrackPieceData.Kind.STRAIGHT)
+	more_pieces_menu.get_popup().add_item("Recta larga", TrackPieceData.Kind.LONG_STRAIGHT)
+	more_pieces_menu.get_popup().add_item("Recta ancha", TrackPieceData.Kind.WIDE_STRAIGHT)
+	more_pieces_menu.get_popup().add_item("Transición de ancho", TrackPieceData.Kind.WIDTH_TRANSITION)
+	more_pieces_menu.get_popup().id_pressed.connect(_select_extra_piece)
+	card.add_child(more_pieces_menu)
 
 func _animate_piece_bar(show: bool) -> void:
 	if bar_tween != null and bar_tween.is_running():
@@ -655,15 +690,28 @@ func _install_button_motion(root: Node) -> void:
 		_install_button_motion(child)
 
 func _update_piece_buttons() -> void:
-	var selected_index := selected_kind if selected_kind >= 0 and selected_kind <= TrackPieceData.Kind.FINISH else 6 if selected_kind == -1 else 5 if selected_kind == -2 else 4 - selected_kind if selected_kind < -2 else -99
-	var display_order := [0, 1, 2, 3, 4, 5, 7, 8, 9, 6]
+	var selected_index := _selected_toolbar_index()
+	var display_order := [0, 1, 2, 100, 3, 4, 5, 7, 8, 9, 6]
 	for i in range(piece_buttons.size()):
 		var animation := piece_buttons[i].get_node_or_null("ButtonMotion") as ButtonMotion
 		if animation != null:
 			animation.set_selected(display_order[i] == selected_index)
 		piece_buttons[i].set_selected_visual(display_order[i] == selected_index)
 	if more_pieces_menu != null:
-		more_pieces_menu.text = "Curva S ▾" if selected_kind == TrackPieceData.Kind.S_CURVE else "Recta larga ▾" if selected_kind == TrackPieceData.Kind.LONG_STRAIGHT else "Recta ancha ▾" if selected_kind == TrackPieceData.Kind.WIDE_STRAIGHT else "Transición ▾" if selected_kind == TrackPieceData.Kind.WIDTH_TRANSITION else "Más piezas ▾"
+		more_pieces_menu.tooltip_text = "Variante: %s" % ("larga" if selected_kind == TrackPieceData.Kind.LONG_STRAIGHT else "ancha" if selected_kind == TrackPieceData.Kind.WIDE_STRAIGHT else "transición" if selected_kind == TrackPieceData.Kind.WIDTH_TRANSITION else "normal")
+
+func _selected_toolbar_index() -> int:
+	if selected_kind >= 0 and selected_kind <= TrackPieceData.Kind.FINISH:
+		return selected_kind
+	if selected_kind == TrackPieceData.Kind.S_CURVE:
+		return 100
+	if selected_kind in [TrackPieceData.Kind.LONG_STRAIGHT, TrackPieceData.Kind.WIDE_STRAIGHT, TrackPieceData.Kind.WIDTH_TRANSITION]:
+		return 0
+	if selected_kind == -1:
+		return 6
+	if selected_kind == -2:
+		return 5
+	return 4 - selected_kind if selected_kind < -2 else -99
 
 func _select_extra_piece(kind: int) -> void:
 	selected_kind = kind

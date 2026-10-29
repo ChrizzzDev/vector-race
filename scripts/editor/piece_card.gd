@@ -33,7 +33,8 @@ func _draw() -> void:
 	edge.append(outline[0])
 	draw_polyline(edge, border, 3.0 if selected_visual else 2.0, true)
 	var font := get_theme_default_font()
-	draw_string(font, Vector2(9, 19), str(hotkey), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, UITheme.GOLD)
+	if hotkey >= 0:
+		draw_string(font, Vector2(9, 19), str(hotkey), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, UITheme.GOLD)
 	if piece_kind <= -3:
 		_draw_surface_icon()
 	elif piece_kind == -2:
