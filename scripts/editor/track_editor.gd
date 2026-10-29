@@ -53,6 +53,7 @@ var r_long_triggered := false
 var road_limits := TrackRoadLimits.new()
 var best_progress := 0.0
 var falling := false
+var fall_outside_time := 0.0
 var fall_generation := 0
 var fall_label: Label
 var finish_label: Label
@@ -1377,6 +1378,7 @@ func _start_drive(source: Control = null) -> void:
 
 func _begin_attempt(points: PackedVector2Array) -> void:
 	closest_brake_gap = INF
+	fall_outside_time = 0.0
 	next_checkpoint_index = 0
 	green_checkpoint_combo = 0
 	pad_combo = 0
@@ -1481,7 +1483,12 @@ func _on_car_advanced(state: CarPhysics, braking: bool) -> void:
 	if not race_mode or attempt == null or falling:
 		return
 	var previous_progress := attempt.progress
-	attempt.observe(state, braking, 1.0 / float(Engine.physics_ticks_per_second), road_limits.distance_to_road(state.position))
+	var tick_seconds := 1.0 / float(Engine.physics_ticks_per_second)
+	attempt.observe(state, braking, tick_seconds, road_limits.distance_to_road(state.position))
+	if road_limits.distance_for_road_rule(state.position) > TrackPieceData.ROAD_HALF_WIDTH + TrackRoadLimits.MARGIN:
+		fall_outside_time += tick_seconds
+	else:
+		fall_outside_time = 0.0
 	if planned_run:
 		planning_trajectory.append_real(state.position, attempt.elapsed)
 	while next_checkpoint_index < race_checkpoints.size():
@@ -1498,7 +1505,7 @@ func _on_car_advanced(state: CarPhysics, braking: bool) -> void:
 			last_brake_shake_msec = now
 	ghost_car.advance()
 	vector_panel.show_attempt(attempt)
-	if not attempt.stayed_on_road:
+	if fall_outside_time >= TrackRoadLimits.COYOTE_SECONDS:
 		if planned_run:
 			_show_plan_comparison()
 		_start_fall()

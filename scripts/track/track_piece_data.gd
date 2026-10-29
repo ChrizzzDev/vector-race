@@ -26,7 +26,7 @@ static func default_visual_scene(piece_kind: Kind) -> PackedScene:
 		Kind.CORNER: path = "res://assets/track_kit/roadCornerSmall.glb"
 		Kind.WIDE_CORNER: path = "res://assets/track_kit/roadCornerLarge.glb"
 		Kind.START: path = "res://assets/track_kit/roadStraightArrow.glb"
-		Kind.S_CURVE: path = "res://assets/track_kit/roadCurved.glb"
+		Kind.S_CURVE: return null
 		Kind.LONG_STRAIGHT: path = "res://assets/track_kit/roadStraightLong.glb"
 		Kind.WIDE_STRAIGHT: path = "res://assets/track_kit/roadStraightLong.glb"
 		Kind.WIDTH_TRANSITION: return null

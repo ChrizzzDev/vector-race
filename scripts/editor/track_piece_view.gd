@@ -12,18 +12,18 @@ func setup(piece: TrackPieceData, ghost: bool = false) -> void:
 			var slab := TrackCellSlab.new()
 			body.add_child(slab)
 			slab.setup(Vector2i(x, y), true)
-	if piece.kind != TrackPieceData.Kind.WIDTH_TRANSITION:
+	if piece.kind not in [TrackPieceData.Kind.WIDTH_TRANSITION, TrackPieceData.Kind.S_CURVE]:
 		var scene := piece.escena_visual if piece.escena_visual != null else TrackPieceData.default_visual_scene(piece.kind)
 		if scene != null:
 			var model := scene.instantiate() as Node3D
 			model.position = TrackKitAlignment.model_position(piece)
 			model.rotation.y = TrackKitAlignment.model_yaw(piece)
 			body.add_child(model)
-	if piece.kind in [TrackPieceData.Kind.WIDTH_TRANSITION, TrackPieceData.Kind.WIDE_STRAIGHT]:
+	if piece.kind in [TrackPieceData.Kind.WIDTH_TRANSITION, TrackPieceData.Kind.WIDE_STRAIGHT, TrackPieceData.Kind.S_CURVE]:
 		_add_width_surface(piece)
 	else:
 		var extensions := MeshInstance3D.new()
-		extensions.mesh = _road_extensions(piece)
+		extensions.mesh = _road_extensions(piece.curve())
 		var asphalt := StandardMaterial3D.new()
 		asphalt.albedo_color = Color(0.267, 0.267, 0.267)
 		asphalt.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -40,15 +40,22 @@ func setup(piece: TrackPieceData, ghost: bool = false) -> void:
 
 func _add_width_surface(piece: TrackPieceData) -> void:
 	var path := piece.curve()
+	var length := path.get_baked_length()
 	var vertices := PackedVector3Array()
 	var indices := PackedInt32Array()
 	for i in range(17):
 		var fraction := float(i) / 16.0
-		var center := path.get_point_position(0).lerp(path.get_point_position(1), fraction)
-		var normal := (path.get_point_position(1) - path.get_point_position(0)).normalized().orthogonal()
+		var center := path.sample_baked(length * fraction)
+		var before := path.sample_baked(length * maxf(0.0, fraction - 0.01))
+		var after := path.sample_baked(length * minf(1.0, fraction + 0.01))
+		var normal := (after - before).normalized().orthogonal()
 		var half_width := piece.half_widths_at(fraction).x
 		for side in [1.0, -1.0]:
 			var edge: Vector2 = center + normal * half_width * side
+			if piece.kind == TrackPieceData.Kind.S_CURVE:
+				var end := piece.cell + piece.footprint_size()
+				edge.x = clampf(edge.x, float(piece.cell.x), float(end.x))
+				edge.y = clampf(edge.y, float(piece.cell.y), float(end.y))
 			vertices.append(Vector3(edge.x, 0.03 if piece.kind == TrackPieceData.Kind.WIDE_STRAIGHT else TrackKitAlignment.ROAD_SURFACE_Y, edge.y))
 		if i > 0:
 			var base := i * 2
@@ -70,16 +77,15 @@ func _add_width_surface(piece: TrackPieceData) -> void:
 
 func _add_width_marks(piece: TrackPieceData) -> void:
 	var path := piece.curve()
-	var start := path.get_point_position(0)
-	var finish := path.get_point_position(path.point_count - 1)
-	var normal := (finish - start).normalized().orthogonal()
+	var length := path.get_baked_length()
 	var mesh := ImmediateMesh.new()
 	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in range(8):
 		var start_fraction := float(i) / 8.0
 		var end_fraction := float(i + 1) / 8.0
-		var segment_start := start.lerp(finish, start_fraction)
-		var segment_finish := start.lerp(finish, end_fraction)
+		var segment_start := path.sample_baked(length * start_fraction)
+		var segment_finish := path.sample_baked(length * end_fraction)
+		var normal := (segment_finish - segment_start).normalized().orthogonal()
 		var start_width := piece.half_widths_at(start_fraction)
 		var end_width := piece.half_widths_at(end_fraction)
 		var color := Color("e13a3a") if i % 2 == 0 else Color("f5f0df")
@@ -104,8 +110,7 @@ func _tint_ghost(node: Node, material: Material) -> void:
 		_tint_ghost(child, material)
 
 # Solo se ensanchan los hombros: el centro, sus marcas y el resto del GLB se conservan.
-func _road_extensions(piece: TrackPieceData) -> ArrayMesh:
-	var path := piece.curve()
+func _road_extensions(path: Curve2D) -> ArrayMesh:
 	var vertices := PackedVector3Array()
 	var indices := PackedInt32Array()
 	var inner := TrackKitAlignment.ASPHALT_WIDTH * 0.5
@@ -118,10 +123,6 @@ func _road_extensions(piece: TrackPieceData) -> ArrayMesh:
 		var normal := Vector2(-tangent.y, tangent.x)
 		for distance in [inner, outer, -inner, -outer]:
 			var edge: Vector2 = point + normal * float(distance)
-			if piece.kind == TrackPieceData.Kind.S_CURVE:
-				var end := piece.cell + piece.footprint_size()
-				edge.x = clampf(edge.x, float(piece.cell.x), float(end.x))
-				edge.y = clampf(edge.y, float(piece.cell.y), float(end.y))
 			vertices.append(Vector3(edge.x, TrackKitAlignment.ROAD_SURFACE_Y, edge.y))
 		if i > 0:
 			var base := i * 4

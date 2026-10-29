@@ -63,7 +63,7 @@ func simulate(track: TrackData, route: PackedVector2Array, challenge: PlanningCh
 				headings.append(car.physics.heading)
 				velocities.append(car.physics.velocity)
 				accelerations.append(car.physics.acceleration)
-				if offroad_index < 0 and road_distance > TrackPieceData.ROAD_HALF_WIDTH + TrackRoadLimits.MARGIN:
+				if offroad_index < 0 and road.distance_for_road_rule(car.physics.position) > TrackPieceData.ROAD_HALF_WIDTH + TrackRoadLimits.MARGIN:
 					offroad_index = samples.size() - 1
 		if samples[samples.size() - 1] != car.physics.position:
 			samples.append(car.physics.position)
