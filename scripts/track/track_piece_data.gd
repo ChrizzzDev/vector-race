@@ -28,7 +28,7 @@ static func default_visual_scene(piece_kind: Kind) -> PackedScene:
 		Kind.START: path = "res://assets/track_kit/roadStraightArrow.glb"
 		Kind.S_CURVE: path = "res://assets/track_kit/roadCurved.glb"
 		Kind.LONG_STRAIGHT: path = "res://assets/track_kit/roadStraightLong.glb"
-		Kind.WIDE_STRAIGHT: path = "res://assets/track_kit/roadSide.glb"
+		Kind.WIDE_STRAIGHT: path = "res://assets/track_kit/roadStraightLong.glb"
 		Kind.WIDTH_TRANSITION: return null
 	return load(path) as PackedScene
 
@@ -41,7 +41,9 @@ func footprint_size() -> Vector2i:
 		return Vector2i(2, 1) if rotation % 2 == 1 else Vector2i(1, 2)
 	if kind == Kind.WIDTH_TRANSITION:
 		return Vector2i(2, 3) if rotation % 2 == 1 else Vector2i(3, 2)
-	return Vector2i(2, 2) if kind in [Kind.WIDE_CORNER, Kind.S_CURVE, Kind.WIDE_STRAIGHT] else Vector2i.ONE
+	if kind == Kind.WIDE_STRAIGHT:
+		return Vector2i(2, 3) if rotation % 2 == 1 else Vector2i(3, 2)
+	return Vector2i(2, 2) if kind in [Kind.WIDE_CORNER, Kind.S_CURVE] else Vector2i.ONE
 
 func center() -> Vector2:
 	return Vector2(cell) + Vector2(footprint_size()) * 0.5
@@ -50,6 +52,8 @@ func half_widths_at(fraction: float) -> Vector2:
 	if kind == Kind.WIDTH_TRANSITION:
 		var width := lerpf(WIDE_HALF_WIDTH, ROAD_HALF_WIDTH, clampf(fraction, 0.0, 1.0))
 		return Vector2(width, width)
+	if kind == Kind.WIDE_STRAIGHT:
+		return Vector2(WIDE_HALF_WIDTH, WIDE_HALF_WIDTH)
 	return Vector2(ROAD_HALF_WIDTH, ROAD_HALF_WIDTH)
 
 func curve() -> Curve2D:
@@ -63,8 +67,7 @@ func curve() -> Curve2D:
 		Kind.LONG_STRAIGHT:
 			local_points = [Vector2(0.0, 1.0), Vector2(0.0, -1.0)]
 		Kind.WIDE_STRAIGHT:
-			# roadSide ensancha un lado del firme entre puertos estándar.
-			local_points = [Vector2(-0.5, 1.0), Vector2(-0.5, -1.0)]
+			local_points = [Vector2(0.0, 1.0), Vector2(0.0, -1.0)]
 		Kind.WIDTH_TRANSITION:
 			local_points = [Vector2(0.0, 1.0), Vector2(0.0, -1.0)]
 		Kind.START:

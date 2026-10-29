@@ -12,15 +12,16 @@ func setup(piece: TrackPieceData, ghost: bool = false) -> void:
 			var slab := TrackCellSlab.new()
 			body.add_child(slab)
 			slab.setup(Vector2i(x, y), true)
-	if piece.kind == TrackPieceData.Kind.WIDTH_TRANSITION:
-		_add_width_transition(piece)
-	else:
+	if piece.kind != TrackPieceData.Kind.WIDTH_TRANSITION:
 		var scene := piece.escena_visual if piece.escena_visual != null else TrackPieceData.default_visual_scene(piece.kind)
 		if scene != null:
 			var model := scene.instantiate() as Node3D
 			model.position = TrackKitAlignment.model_position(piece)
 			model.rotation.y = TrackKitAlignment.model_yaw(piece)
 			body.add_child(model)
+	if piece.kind in [TrackPieceData.Kind.WIDTH_TRANSITION, TrackPieceData.Kind.WIDE_STRAIGHT]:
+		_add_width_surface(piece)
+	else:
 		var extensions := MeshInstance3D.new()
 		extensions.mesh = _road_extensions(piece.curve())
 		var asphalt := StandardMaterial3D.new()
@@ -37,7 +38,7 @@ func setup(piece: TrackPieceData, ghost: bool = false) -> void:
 		ghost_material.albedo_color = Color(0.35, 0.95, 1.0, 0.45)
 		_tint_ghost(body, ghost_material)
 
-func _add_width_transition(piece: TrackPieceData) -> void:
+func _add_width_surface(piece: TrackPieceData) -> void:
 	var path := piece.curve()
 	var vertices := PackedVector3Array()
 	var indices := PackedInt32Array()
@@ -48,7 +49,7 @@ func _add_width_transition(piece: TrackPieceData) -> void:
 		var half_width := piece.half_widths_at(fraction).x
 		for side in [1.0, -1.0]:
 			var edge: Vector2 = center + normal * half_width * side
-			vertices.append(Vector3(edge.x, TrackKitAlignment.ROAD_SURFACE_Y, edge.y))
+			vertices.append(Vector3(edge.x, 0.03 if piece.kind == TrackPieceData.Kind.WIDE_STRAIGHT else TrackKitAlignment.ROAD_SURFACE_Y, edge.y))
 		if i > 0:
 			var base := i * 2
 			indices.append_array(PackedInt32Array([base - 2, base - 1, base, base - 1, base + 1, base]))

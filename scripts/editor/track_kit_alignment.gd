@@ -25,7 +25,7 @@ static func model_position(piece: TrackPieceData) -> Vector3:
 		var aligned := piece.center() - source_center
 		return Vector3(aligned.x, 0.0, aligned.y)
 	if piece.kind == TrackPieceData.Kind.WIDE_STRAIGHT:
-		var source_center := (Vector2(1.0, -1.0) + SOURCE_OFFSET).rotated(model_angle(piece))
+		var source_center := (Vector2(0.5, -1.0) + SOURCE_OFFSET).rotated(model_angle(piece))
 		var aligned := piece.center() - source_center
 		return Vector3(aligned.x, 0.0, aligned.y)
 	var half := float(piece.footprint()) * 0.5
