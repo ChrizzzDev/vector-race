@@ -32,24 +32,33 @@ func _draw_piece(lines: ImmediateMesh, piece: TrackPieceData) -> void:
 	var size := piece.footprint_size()
 	var x := float(piece.cell.x)
 	var z := float(piece.cell.y)
-	var corners := [Vector2(x, z), Vector2(x + size.x, z), Vector2(x + size.x, z + size.y), Vector2(x, z + size.y)]
-	for i in range(4):
-		_line(lines, corners[i], corners[(i + 1) % 4], CELL_COLOR)
+	for dx in range(size.x):
+		for dz in range(size.y):
+			var corners := [Vector2(x + dx, z + dz), Vector2(x + dx + 1, z + dz), Vector2(x + dx + 1, z + dz + 1), Vector2(x + dx, z + dz + 1)]
+			for edge in range(4):
+				_line(lines, corners[edge], corners[(edge + 1) % 4], CELL_COLOR)
 	var path := piece.curve()
 	for i in range(1, path.point_count):
 		var start := path.get_point_position(i - 1)
 		var finish := path.get_point_position(i)
 		_line(lines, start, finish, PATH_COLOR)
 		var tangent := (finish - start).normalized()
-		var normal := Vector2(-tangent.y, tangent.x) * TrackPieceData.ROAD_HALF_WIDTH
-		_line(lines, start + normal, finish + normal, WIDTH_COLOR)
-		_line(lines, start - normal, finish - normal, WIDTH_COLOR)
+		var normal := Vector2(-tangent.y, tangent.x)
+		var start_widths := piece.half_widths_at(float(i - 1) / float(path.point_count - 1))
+		var end_widths := piece.half_widths_at(float(i) / float(path.point_count - 1))
+		_line(lines, start + normal * start_widths.x, finish + normal * end_widths.x, WIDTH_COLOR)
+		_line(lines, start - normal * start_widths.y, finish - normal * end_widths.y, WIDTH_COLOR)
 	var first := path.get_point_position(0)
 	var last := path.get_point_position(path.point_count - 1)
 	var first_direction := (path.get_point_position(1) - first).normalized()
 	var last_direction := (last - path.get_point_position(path.point_count - 2)).normalized()
 	_port(lines, first, first_direction, ENTRY_COLOR)
 	_port(lines, last, last_direction, EXIT_COLOR)
+	for point in piece.ports():
+		for i in range(12):
+			var angle := float(i) * TAU / 12.0
+			var next_angle := float(i + 1) * TAU / 12.0
+			_line(lines, point + Vector2.from_angle(angle) * 0.1, point + Vector2.from_angle(next_angle) * 0.1, ENTRY_COLOR)
 
 func _port(lines: ImmediateMesh, point: Vector2, direction: Vector2, color: Color) -> void:
 	_line(lines, point + Vector2(-0.07, 0), point + Vector2(0.07, 0), color)

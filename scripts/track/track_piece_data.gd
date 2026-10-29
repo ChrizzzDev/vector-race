@@ -42,6 +42,9 @@ func footprint_size() -> Vector2i:
 func center() -> Vector2:
 	return Vector2(cell) + Vector2(footprint_size()) * 0.5
 
+func half_widths_at(_fraction: float) -> Vector2:
+	return Vector2(ROAD_HALF_WIDTH, ROAD_HALF_WIDTH)
+
 func curve() -> Curve2D:
 	# La física futura usará estos puntos 2D; la vista usa (x, 0, y).
 	var result := Curve2D.new()
