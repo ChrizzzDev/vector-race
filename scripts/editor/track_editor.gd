@@ -547,6 +547,7 @@ func _build_piece_bar(layer: CanvasLayer) -> void:
 			more_pieces_menu.get_popup().add_item("Curva en S", TrackPieceData.Kind.S_CURVE)
 			more_pieces_menu.get_popup().add_item("Recta larga", TrackPieceData.Kind.LONG_STRAIGHT)
 			more_pieces_menu.get_popup().add_item("Recta ancha", TrackPieceData.Kind.WIDE_STRAIGHT)
+			more_pieces_menu.get_popup().add_item("Transición de ancho", TrackPieceData.Kind.WIDTH_TRANSITION)
 			more_pieces_menu.get_popup().id_pressed.connect(_select_extra_piece)
 			row.add_child(more_pieces_menu)
 		if i in [7, 6]:
@@ -661,7 +662,7 @@ func _update_piece_buttons() -> void:
 			animation.set_selected(display_order[i] == selected_index)
 		piece_buttons[i].set_selected_visual(display_order[i] == selected_index)
 	if more_pieces_menu != null:
-		more_pieces_menu.text = "Curva S ▾" if selected_kind == TrackPieceData.Kind.S_CURVE else "Recta larga ▾" if selected_kind == TrackPieceData.Kind.LONG_STRAIGHT else "Recta ancha ▾" if selected_kind == TrackPieceData.Kind.WIDE_STRAIGHT else "Más piezas ▾"
+		more_pieces_menu.text = "Curva S ▾" if selected_kind == TrackPieceData.Kind.S_CURVE else "Recta larga ▾" if selected_kind == TrackPieceData.Kind.LONG_STRAIGHT else "Recta ancha ▾" if selected_kind == TrackPieceData.Kind.WIDE_STRAIGHT else "Transición ▾" if selected_kind == TrackPieceData.Kind.WIDTH_TRANSITION else "Más piezas ▾"
 
 func _select_extra_piece(kind: int) -> void:
 	selected_kind = kind

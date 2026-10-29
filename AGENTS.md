@@ -50,3 +50,4 @@ Lee este archivo al empezar cada sesión de trabajo en el repositorio.
 - Las piezas adicionales se eligen en «Más piezas» para conservar los atajos 0–9 y el ancho de la barra inferior. La curva en S usa `roadCurved.glb` y una ruta `Curve2D` que desplaza una celda lateral en dos de avance para conectar con puertos de la cuadrícula.
 - La recta larga ocupa 1 × 2 celdas (2 × 1 al girarla). `footprint_size()` da el rectángulo ocupado; `footprint()` conserva el lado máximo para compatibilidad con vistas anteriores.
 - «Recta ancha» usa `roadSide.glb`: ocupa 2 × 2 celdas y ensancha visualmente un lado entre dos puertos rectos. Su `Curve2D` mantiene el eje del carril y el ancho jugable existentes para no alterar física ni medallas.
+- La transición ancho→angosto es una pieza recta de 3 × 2 celdas (rotada: 2 × 3) con malla `ArrayMesh`; interpola linealmente el semiancho de 0,75 a 0,45 sin modificar los modelos del kit.

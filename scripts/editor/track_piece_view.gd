@@ -12,20 +12,22 @@ func setup(piece: TrackPieceData, ghost: bool = false) -> void:
 			var slab := TrackCellSlab.new()
 			body.add_child(slab)
 			slab.setup(Vector2i(x, y), true)
-	var scene := piece.escena_visual if piece.escena_visual != null else TrackPieceData.default_visual_scene(piece.kind)
-	if scene == null:
-		return
-	var model := scene.instantiate() as Node3D
-	model.position = TrackKitAlignment.model_position(piece)
-	model.rotation.y = TrackKitAlignment.model_yaw(piece)
-	body.add_child(model)
-	var extensions := MeshInstance3D.new()
-	extensions.mesh = _road_extensions(piece.curve())
-	var asphalt := StandardMaterial3D.new()
-	asphalt.albedo_color = Color(0.267, 0.267, 0.267)
-	asphalt.cull_mode = BaseMaterial3D.CULL_DISABLED
-	extensions.material_override = asphalt
-	body.add_child(extensions)
+	if piece.kind == TrackPieceData.Kind.WIDTH_TRANSITION:
+		_add_width_transition(piece)
+	else:
+		var scene := piece.escena_visual if piece.escena_visual != null else TrackPieceData.default_visual_scene(piece.kind)
+		if scene != null:
+			var model := scene.instantiate() as Node3D
+			model.position = TrackKitAlignment.model_position(piece)
+			model.rotation.y = TrackKitAlignment.model_yaw(piece)
+			body.add_child(model)
+		var extensions := MeshInstance3D.new()
+		extensions.mesh = _road_extensions(piece.curve())
+		var asphalt := StandardMaterial3D.new()
+		asphalt.albedo_color = Color(0.267, 0.267, 0.267)
+		asphalt.cull_mode = BaseMaterial3D.CULL_DISABLED
+		extensions.material_override = asphalt
+		body.add_child(extensions)
 	if piece.kind == TrackPieceData.Kind.FINISH:
 		_add_finish_marks(piece.curve())
 	if ghost:
@@ -34,6 +36,35 @@ func setup(piece: TrackPieceData, ghost: bool = false) -> void:
 		ghost_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		ghost_material.albedo_color = Color(0.35, 0.95, 1.0, 0.45)
 		_tint_ghost(body, ghost_material)
+
+func _add_width_transition(piece: TrackPieceData) -> void:
+	var path := piece.curve()
+	var vertices := PackedVector3Array()
+	var indices := PackedInt32Array()
+	for i in range(17):
+		var fraction := float(i) / 16.0
+		var center := path.get_point_position(0).lerp(path.get_point_position(1), fraction)
+		var normal := (path.get_point_position(1) - path.get_point_position(0)).normalized().orthogonal()
+		var half_width := piece.half_widths_at(fraction).x
+		for side in [1.0, -1.0]:
+			var edge: Vector2 = center + normal * half_width * side
+			vertices.append(Vector3(edge.x, TrackKitAlignment.ROAD_SURFACE_Y, edge.y))
+		if i > 0:
+			var base := i * 2
+			indices.append_array(PackedInt32Array([base - 2, base - 1, base, base - 1, base + 1, base]))
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var view := MeshInstance3D.new()
+	view.mesh = mesh
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color(0.267, 0.267, 0.267)
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	view.material_override = material
+	body.add_child(view)
 
 func _tint_ghost(node: Node, material: Material) -> void:
 	if node is MeshInstance3D:
