@@ -545,6 +545,7 @@ func _build_piece_bar(layer: CanvasLayer) -> void:
 			more_pieces_menu.text = "Más piezas ▾"
 			more_pieces_menu.custom_minimum_size.x = 125.0
 			more_pieces_menu.get_popup().add_item("Curva en S", TrackPieceData.Kind.S_CURVE)
+			more_pieces_menu.get_popup().add_item("Recta larga", TrackPieceData.Kind.LONG_STRAIGHT)
 			more_pieces_menu.get_popup().id_pressed.connect(_select_extra_piece)
 			row.add_child(more_pieces_menu)
 		if i in [7, 6]:
@@ -659,7 +660,7 @@ func _update_piece_buttons() -> void:
 			animation.set_selected(display_order[i] == selected_index)
 		piece_buttons[i].set_selected_visual(display_order[i] == selected_index)
 	if more_pieces_menu != null:
-		more_pieces_menu.text = "Curva S ▾" if selected_kind == TrackPieceData.Kind.S_CURVE else "Más piezas ▾"
+		more_pieces_menu.text = "Curva S ▾" if selected_kind == TrackPieceData.Kind.S_CURVE else "Recta larga ▾" if selected_kind == TrackPieceData.Kind.LONG_STRAIGHT else "Más piezas ▾"
 
 func _select_extra_piece(kind: int) -> void:
 	selected_kind = kind
@@ -752,9 +753,9 @@ func _editor_camera_size() -> float:
 		var min_up := INF
 		var max_up := -INF
 		for piece in track.pieces:
-			var side := piece.footprint()
-			for dx in [0, side]:
-				for dz in [0, side]:
+			var size := piece.footprint_size()
+			for dx in [0, size.x]:
+				for dz in [0, size.y]:
 					var corner := Vector3(piece.cell.x + dx, 0.0, piece.cell.y + dz)
 					var horizontal := corner.dot(right)
 					var vertical := corner.dot(up)
@@ -772,9 +773,9 @@ func _editor_track_center() -> Vector3:
 	var min_cell := Vector2(INF, INF)
 	var max_cell := Vector2(-INF, -INF)
 	for piece in track.pieces:
-		var side := piece.footprint()
+		var size := piece.footprint_size()
 		min_cell = min_cell.min(Vector2(piece.cell))
-		max_cell = max_cell.max(Vector2(piece.cell + Vector2i(side, side)))
+		max_cell = max_cell.max(Vector2(piece.cell + size))
 	return Vector3((min_cell.x + max_cell.x) * 0.5, 0.0, (min_cell.y + max_cell.y) * 0.5)
 
 func _editor_free_rect() -> Rect2:
@@ -793,9 +794,9 @@ func _track_camera_size() -> float:
 	var min_y := INF
 	var max_y := -INF
 	for piece in track.pieces:
-		var side := piece.footprint()
-		for dx in [0, side]:
-			for dy in [0, side]:
+		var size := piece.footprint_size()
+		for dx in [0, size.x]:
+			for dy in [0, size.y]:
 				var corner := Vector3(piece.cell.x + dx, 0.0, piece.cell.y + dy)
 				var projected_x := corner.dot(right)
 				var projected_y := corner.dot(up)
@@ -981,11 +982,14 @@ func _place_piece(cell: Vector2i) -> void:
 	_show_validation()
 
 func _overlaps(a: TrackPieceData, b: TrackPieceData) -> bool:
-	return a.cell.x < b.cell.x + b.footprint() and a.cell.x + a.footprint() > b.cell.x and a.cell.y < b.cell.y + b.footprint() and a.cell.y + a.footprint() > b.cell.y
+	var a_size := a.footprint_size()
+	var b_size := b.footprint_size()
+	return a.cell.x < b.cell.x + b_size.x and a.cell.x + a_size.x > b.cell.x and a.cell.y < b.cell.y + b_size.y and a.cell.y + a_size.y > b.cell.y
 
 func _piece_at_cell(cell: Vector2i) -> TrackPieceData:
 	for piece in track.pieces:
-		if cell.x >= piece.cell.x and cell.y >= piece.cell.y and cell.x < piece.cell.x + piece.footprint() and cell.y < piece.cell.y + piece.footprint():
+		var size := piece.footprint_size()
+		if cell.x >= piece.cell.x and cell.y >= piece.cell.y and cell.x < piece.cell.x + size.x and cell.y < piece.cell.y + size.y:
 			return piece
 	return null
 
@@ -997,7 +1001,7 @@ func _has_checkpoint(host_cell: Vector2i) -> bool:
 
 func _place_checkpoint(cell: Vector2i) -> void:
 	var host := _piece_at_cell(cell)
-	if host == null or host.kind not in [TrackPieceData.Kind.STRAIGHT, TrackPieceData.Kind.CORNER, TrackPieceData.Kind.WIDE_CORNER]:
+	if host == null or host.kind not in [TrackPieceData.Kind.STRAIGHT, TrackPieceData.Kind.CORNER, TrackPieceData.Kind.WIDE_CORNER, TrackPieceData.Kind.S_CURVE, TrackPieceData.Kind.LONG_STRAIGHT]:
 		_invalid_action("Coloca el checkpoint sobre una recta o curva.")
 		return
 	if _has_checkpoint(host.cell):
@@ -1080,14 +1084,15 @@ func _erase_piece(cell: Vector2i) -> void:
 				return
 	for i in range(track.pieces.size()):
 		var piece := track.pieces[i]
-		if cell.x >= piece.cell.x and cell.y >= piece.cell.y and cell.x < piece.cell.x + piece.footprint() and cell.y < piece.cell.y + piece.footprint():
+		var size := piece.footprint_size()
+		if cell.x >= piece.cell.x and cell.y >= piece.cell.y and cell.x < piece.cell.x + size.x and cell.y < piece.cell.y + size.y:
 			track.pieces.remove_at(i)
 			for checkpoint_index in range(track.checkpoints.size() - 1, -1, -1):
 				if track.checkpoints[checkpoint_index].host_cell == piece.cell:
 					track.checkpoints.remove_at(checkpoint_index)
 			for zone_index in range(track.surface_zones.size() - 1, -1, -1):
 				var zone_cell := track.surface_zones[zone_index].cell
-				if zone_cell.x >= piece.cell.x and zone_cell.y >= piece.cell.y and zone_cell.x < piece.cell.x + piece.footprint() and zone_cell.y < piece.cell.y + piece.footprint():
+				if zone_cell.x >= piece.cell.x and zone_cell.y >= piece.cell.y and zone_cell.x < piece.cell.x + size.x and zone_cell.y < piece.cell.y + size.y:
 					track.surface_zones.remove_at(zone_index)
 			_rebuild_checkpoints()
 			_rebuild_surfaces()

@@ -29,10 +29,10 @@ func rebuild(track: TrackData) -> void:
 	add_child(view)
 
 func _draw_piece(lines: ImmediateMesh, piece: TrackPieceData) -> void:
-	var size := piece.footprint()
+	var size := piece.footprint_size()
 	var x := float(piece.cell.x)
 	var z := float(piece.cell.y)
-	var corners := [Vector2(x, z), Vector2(x + size, z), Vector2(x + size, z + size), Vector2(x, z + size)]
+	var corners := [Vector2(x, z), Vector2(x + size.x, z), Vector2(x + size.x, z + size.y), Vector2(x, z + size.y)]
 	for i in range(4):
 		_line(lines, corners[i], corners[(i + 1) % 4], CELL_COLOR)
 	var path := piece.curve()

@@ -22,8 +22,9 @@ static func validate(track: TrackData) -> Dictionary:
 			if finish_index != -1:
 				return _failure("Solo puede haber una meta.")
 			finish_index = index
-		for dx in range(piece.footprint()):
-			for dy in range(piece.footprint()):
+		var size := piece.footprint_size()
+		for dx in range(size.x):
+			for dy in range(size.y):
 				var cell := piece.cell + Vector2i(dx, dy)
 				if cell.x < track.grid_origin.x or cell.y < track.grid_origin.y or cell.x >= grid_end.x or cell.y >= grid_end.y:
 					return _failure("Hay una pieza fuera de la cuadrícula.")
@@ -95,7 +96,7 @@ static func validate(track: TrackData) -> Dictionary:
 		used_cells[checkpoint.host_cell] = true
 		var location: Dictionary = checkpoint_locations[checkpoint.host_cell]
 		var host: TrackPieceData = location.piece
-		if host.kind not in [TrackPieceData.Kind.STRAIGHT, TrackPieceData.Kind.CORNER, TrackPieceData.Kind.WIDE_CORNER]:
+		if host.kind not in [TrackPieceData.Kind.STRAIGHT, TrackPieceData.Kind.CORNER, TrackPieceData.Kind.WIDE_CORNER, TrackPieceData.Kind.S_CURVE, TrackPieceData.Kind.LONG_STRAIGHT]:
 			return _failure("El checkpoint debe estar sobre una recta o curva.", checkpoint.host_cell)
 		if location.progress <= last_progress + EPSILON:
 			return _failure("Los checkpoints no siguen el orden de la ruta en (%d, %d)." % [checkpoint.host_cell.x, checkpoint.host_cell.y], checkpoint.host_cell)

@@ -1,7 +1,7 @@
 class_name TrackPieceData
 extends Resource
 
-enum Kind { STRAIGHT, CORNER, WIDE_CORNER, START, FINISH, S_CURVE }
+enum Kind { STRAIGHT, CORNER, WIDE_CORNER, START, FINISH, S_CURVE, LONG_STRAIGHT }
 const ROAD_HALF_WIDTH := 0.45
 
 @export var kind: Kind = Kind.STRAIGHT
@@ -26,14 +26,20 @@ static func default_visual_scene(piece_kind: Kind) -> PackedScene:
 		Kind.WIDE_CORNER: path = "res://assets/track_kit/roadCornerLarge.glb"
 		Kind.START: path = "res://assets/track_kit/roadStraightArrow.glb"
 		Kind.S_CURVE: path = "res://assets/track_kit/roadCurved.glb"
+		Kind.LONG_STRAIGHT: path = "res://assets/track_kit/roadStraightLong.glb"
 	return load(path) as PackedScene
 
 func footprint() -> int:
-	return 2 if kind in [Kind.WIDE_CORNER, Kind.S_CURVE] else 1
+	var size := footprint_size()
+	return maxi(size.x, size.y)
+
+func footprint_size() -> Vector2i:
+	if kind == Kind.LONG_STRAIGHT:
+		return Vector2i(2, 1) if rotation % 2 == 1 else Vector2i(1, 2)
+	return Vector2i(2, 2) if kind in [Kind.WIDE_CORNER, Kind.S_CURVE] else Vector2i.ONE
 
 func center() -> Vector2:
-	var half := float(footprint()) * 0.5
-	return Vector2(cell) + Vector2(half, half)
+	return Vector2(cell) + Vector2(footprint_size()) * 0.5
 
 func curve() -> Curve2D:
 	# La física futura usará estos puntos 2D; la vista usa (x, 0, y).
@@ -43,6 +49,8 @@ func curve() -> Curve2D:
 	match kind:
 		Kind.STRAIGHT:
 			local_points = [Vector2(0.0, 0.5), Vector2(0.0, -0.5)]
+		Kind.LONG_STRAIGHT:
+			local_points = [Vector2(0.0, 1.0), Vector2(0.0, -1.0)]
 		Kind.START:
 			local_points = [Vector2.ZERO, Vector2(0.0, -0.5)]
 		Kind.FINISH:

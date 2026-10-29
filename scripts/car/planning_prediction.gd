@@ -102,7 +102,7 @@ func _surface_at(point: Vector2) -> SurfaceZoneData:
 
 func _piece_at_cell(track: TrackData, cell: Vector2i) -> TrackPieceData:
 	for piece in track.pieces:
-		var side := piece.footprint()
-		if cell.x >= piece.cell.x and cell.y >= piece.cell.y and cell.x < piece.cell.x + side and cell.y < piece.cell.y + side:
+		var size := piece.footprint_size()
+		if cell.x >= piece.cell.x and cell.y >= piece.cell.y and cell.x < piece.cell.x + size.x and cell.y < piece.cell.y + size.y:
 			return piece
 	return null

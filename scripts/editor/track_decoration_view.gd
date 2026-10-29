@@ -78,7 +78,8 @@ func _support_cells(track: TrackData, limits: TrackRoadLimits, point: Vector2, t
 			if occupied_cells.has(cell):
 				return []
 			for piece in track.pieces:
-				if cell.x >= piece.cell.x and cell.y >= piece.cell.y and cell.x < piece.cell.x + piece.footprint() and cell.y < piece.cell.y + piece.footprint():
+				var size := piece.footprint_size()
+				if cell.x >= piece.cell.x and cell.y >= piece.cell.y and cell.x < piece.cell.x + size.x and cell.y < piece.cell.y + size.y:
 					return []
 			if not cells.has(cell):
 				cells.append(cell)

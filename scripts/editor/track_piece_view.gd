@@ -6,8 +6,9 @@ var body: Node3D
 func setup(piece: TrackPieceData, ghost: bool = false) -> void:
 	body = Node3D.new()
 	add_child(body)
-	for x in range(piece.cell.x, piece.cell.x + piece.footprint()):
-		for y in range(piece.cell.y, piece.cell.y + piece.footprint()):
+	var size := piece.footprint_size()
+	for x in range(piece.cell.x, piece.cell.x + size.x):
+		for y in range(piece.cell.y, piece.cell.y + size.y):
 			var slab := TrackCellSlab.new()
 			body.add_child(slab)
 			slab.setup(Vector2i(x, y), true)

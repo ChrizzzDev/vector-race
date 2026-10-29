@@ -18,22 +18,23 @@ const MAX_HEIGHT := 18
 func can_fit_piece(piece: TrackPieceData) -> bool:
 	var minimum := Vector2i(mini(grid_origin.x, piece.cell.x), mini(grid_origin.y, piece.cell.y))
 	var current_end := grid_origin + Vector2i(grid_width, grid_height)
-	var piece_end := piece.cell + Vector2i.ONE * piece.footprint()
+	var piece_end := piece.cell + piece.footprint_size()
 	var maximum := Vector2i(maxi(current_end.x, piece_end.x), maxi(current_end.y, piece_end.y))
 	return maximum.x - minimum.x <= MAX_WIDTH and maximum.y - minimum.y <= MAX_HEIGHT
 
 func expand_for_piece(piece: TrackPieceData) -> void:
 	var left := mini(grid_origin.x, piece.cell.x)
 	var top := mini(grid_origin.y, piece.cell.y)
-	var right := maxi(grid_origin.x + grid_width, piece.cell.x + piece.footprint())
-	var bottom := maxi(grid_origin.y + grid_height, piece.cell.y + piece.footprint())
+	var size := piece.footprint_size()
+	var right := maxi(grid_origin.x + grid_width, piece.cell.x + size.x)
+	var bottom := maxi(grid_origin.y + grid_height, piece.cell.y + size.y)
 	if piece.cell.x == left and right - left < MAX_WIDTH:
 		left -= 1
 	if piece.cell.y == top and bottom - top < MAX_HEIGHT:
 		top -= 1
-	if piece.cell.x + piece.footprint() == right and right - left < MAX_WIDTH:
+	if piece.cell.x + size.x == right and right - left < MAX_WIDTH:
 		right += 1
-	if piece.cell.y + piece.footprint() == bottom and bottom - top < MAX_HEIGHT:
+	if piece.cell.y + size.y == bottom and bottom - top < MAX_HEIGHT:
 		bottom += 1
 	grid_origin = Vector2i(left, top)
 	grid_width = right - left
