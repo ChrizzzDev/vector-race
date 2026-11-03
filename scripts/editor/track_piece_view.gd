@@ -1,6 +1,9 @@
 class_name TrackPieceView
 extends Node3D
 
+const STYLED_SURFACE_Y := 0.032
+const MARK_Y := 0.043
+
 var body: Node3D
 
 func setup(piece: TrackPieceData, ghost: bool = false) -> void:
@@ -12,23 +15,13 @@ func setup(piece: TrackPieceData, ghost: bool = false) -> void:
 			var slab := TrackCellSlab.new()
 			body.add_child(slab)
 			slab.setup(Vector2i(x, y), true)
-	if piece.kind not in [TrackPieceData.Kind.WIDTH_TRANSITION, TrackPieceData.Kind.S_CURVE]:
-		var scene := piece.escena_visual if piece.escena_visual != null else TrackPieceData.default_visual_scene(piece.kind)
-		if scene != null:
-			var model := scene.instantiate() as Node3D
-			model.position = TrackKitAlignment.model_position(piece)
-			model.rotation.y = TrackKitAlignment.model_yaw(piece)
-			body.add_child(model)
-	if piece.kind in [TrackPieceData.Kind.WIDTH_TRANSITION, TrackPieceData.Kind.WIDE_STRAIGHT, TrackPieceData.Kind.S_CURVE]:
-		_add_width_surface(piece)
-	else:
-		var extensions := MeshInstance3D.new()
-		extensions.mesh = _road_extensions(piece.curve())
-		var asphalt := StandardMaterial3D.new()
-		asphalt.albedo_color = Color(0.267, 0.267, 0.267)
-		asphalt.cull_mode = BaseMaterial3D.CULL_DISABLED
-		extensions.material_override = asphalt
-		body.add_child(extensions)
+	var scene := piece.escena_visual
+	if scene != null:
+		var model := scene.instantiate() as Node3D
+		model.position = TrackKitAlignment.model_position(piece)
+		model.rotation.y = TrackKitAlignment.model_yaw(piece)
+		body.add_child(model)
+	_add_width_surface(piece)
 	if piece.kind == TrackPieceData.Kind.FINISH:
 		_add_finish_marks(piece.curve())
 	if ghost:
@@ -39,7 +32,7 @@ func setup(piece: TrackPieceData, ghost: bool = false) -> void:
 		_tint_ghost(body, ghost_material)
 
 func _add_width_surface(piece: TrackPieceData) -> void:
-	var path := piece.curve()
+	var path := _visual_path(piece)
 	var length := path.get_baked_length()
 	var vertices := PackedVector3Array()
 	var indices := PackedInt32Array()
@@ -52,11 +45,10 @@ func _add_width_surface(piece: TrackPieceData) -> void:
 		var half_width := piece.half_widths_at(fraction).x
 		for side in [1.0, -1.0]:
 			var edge: Vector2 = center + normal * half_width * side
-			if piece.kind == TrackPieceData.Kind.S_CURVE:
-				var end := piece.cell + piece.footprint_size()
-				edge.x = clampf(edge.x, float(piece.cell.x), float(end.x))
-				edge.y = clampf(edge.y, float(piece.cell.y), float(end.y))
-			vertices.append(Vector3(edge.x, 0.03 if piece.kind == TrackPieceData.Kind.WIDE_STRAIGHT else TrackKitAlignment.ROAD_SURFACE_Y, edge.y))
+			var end := piece.cell + piece.footprint_size()
+			edge.x = clampf(edge.x, float(piece.cell.x), float(end.x))
+			edge.y = clampf(edge.y, float(piece.cell.y), float(end.y))
+			vertices.append(Vector3(edge.x, STYLED_SURFACE_Y, edge.y))
 		if i > 0:
 			var base := i * 2
 			indices.append_array(PackedInt32Array([base - 2, base - 1, base, base - 1, base + 1, base]))
@@ -69,14 +61,14 @@ func _add_width_surface(piece: TrackPieceData) -> void:
 	var view := MeshInstance3D.new()
 	view.mesh = mesh
 	var material := StandardMaterial3D.new()
-	material.albedo_color = Color(0.267, 0.267, 0.267)
+	material.albedo_color = Color("171b20")
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	view.material_override = material
 	body.add_child(view)
 	_add_width_marks(piece)
 
 func _add_width_marks(piece: TrackPieceData) -> void:
-	var path := piece.curve()
+	var path := _visual_path(piece)
 	var length := path.get_baked_length()
 	var mesh := ImmediateMesh.new()
 	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -93,6 +85,12 @@ func _add_width_marks(piece: TrackPieceData) -> void:
 		_add_mark_segment(mesh, segment_start - normal * (start_width.y - 0.04), segment_finish - normal * (end_width.y - 0.04), 0.035, color)
 		if i % 2 == 0:
 			_add_mark_segment(mesh, segment_start.lerp(segment_finish, 0.15), segment_start.lerp(segment_finish, 0.85), 0.012, Color("f5f0df"))
+	if piece.kind == TrackPieceData.Kind.START:
+		var middle := path.sample_baked(length * 0.5)
+		var forward := (path.get_point_position(path.point_count - 1) - path.get_point_position(0)).normalized()
+		_add_mark_segment(mesh, middle - forward * 0.15, middle + forward * 0.15, 0.025, Color("f5c64a"))
+		_add_mark_segment(mesh, middle + forward * 0.15, middle + forward * 0.03 + forward.orthogonal() * 0.10, 0.02, Color("f5c64a"))
+		_add_mark_segment(mesh, middle + forward * 0.15, middle + forward * 0.03 - forward.orthogonal() * 0.10, 0.02, Color("f5c64a"))
 	mesh.surface_end()
 	var marks := MeshInstance3D.new()
 	marks.mesh = mesh
@@ -103,38 +101,26 @@ func _add_width_marks(piece: TrackPieceData) -> void:
 	marks.material_override = material
 	body.add_child(marks)
 
+func _visual_path(piece: TrackPieceData) -> Curve2D:
+	var path := piece.curve()
+	if piece.kind not in [TrackPieceData.Kind.START, TrackPieceData.Kind.FINISH]:
+		return path
+	var full := Curve2D.new()
+	var first := path.get_point_position(0)
+	var last := path.get_point_position(path.point_count - 1)
+	if piece.kind == TrackPieceData.Kind.START:
+		full.add_point(first - (last - first))
+		full.add_point(last)
+	else:
+		full.add_point(first)
+		full.add_point(last + (last - first))
+	return full
+
 func _tint_ghost(node: Node, material: Material) -> void:
 	if node is MeshInstance3D:
 		(node as MeshInstance3D).material_override = material
 	for child in node.get_children():
 		_tint_ghost(child, material)
-
-# Solo se ensanchan los hombros: el centro, sus marcas y el resto del GLB se conservan.
-func _road_extensions(path: Curve2D) -> ArrayMesh:
-	var vertices := PackedVector3Array()
-	var indices := PackedInt32Array()
-	var inner := TrackKitAlignment.ASPHALT_WIDTH * 0.5
-	var outer := TrackKitAlignment.VISUAL_ROAD_WIDTH * 0.5
-	for i in range(path.point_count):
-		var point := path.get_point_position(i)
-		var before := path.get_point_position(maxi(i - 1, 0))
-		var after := path.get_point_position(mini(i + 1, path.point_count - 1))
-		var tangent := (after - before).normalized()
-		var normal := Vector2(-tangent.y, tangent.x)
-		for distance in [inner, outer, -inner, -outer]:
-			var edge: Vector2 = point + normal * float(distance)
-			vertices.append(Vector3(edge.x, TrackKitAlignment.ROAD_SURFACE_Y, edge.y))
-		if i > 0:
-			var base := i * 4
-			for side in [0, 2]:
-				indices.append_array(PackedInt32Array([base - 4 + side, base - 3 + side, base + side, base - 3 + side, base + 1 + side, base + side]))
-	var arrays := []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = vertices
-	arrays[Mesh.ARRAY_INDEX] = indices
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	return mesh
 
 func _add_finish_marks(path: Curve2D) -> void:
 	var finish := path.get_point_position(path.point_count - 1)
@@ -163,7 +149,7 @@ func _add_mark_segment(mesh: ImmediateMesh, start: Vector2, finish: Vector2, hal
 	var side := Vector2(-direction.y, direction.x) * half_width
 	for point in [start + side, start - side, finish - side, start + side, finish - side, finish + side]:
 		mesh.surface_set_color(color)
-		mesh.surface_add_vertex(Vector3(point.x, 0.055, point.y))
+		mesh.surface_add_vertex(Vector3(point.x, MARK_Y, point.y))
 
 func land() -> void:
 	body.position.y = 1.2
