@@ -14,6 +14,9 @@ func _check(editor: Node) -> void:
 		_fail("El terreno no cumple el presupuesto de triángulos")
 		return
 	for point in vertices:
+		if point.y > MountainBackdrop.PEAK_LIMIT + 0.001:
+			_fail("Una montaña supera el nivel máximo bajo la pista")
+			return
 		if point.x >= backdrop.platform_origin.x and point.x <= backdrop.platform_origin.x + backdrop.platform_width and point.z >= backdrop.platform_origin.y and point.z <= backdrop.platform_origin.y + backdrop.platform_height and point.y > -3.9:
 			_fail("Una montaña puede tapar la cuadrícula")
 			return
@@ -27,23 +30,12 @@ func _check(editor: Node) -> void:
 	var left_peak := float(backdrop.call("_height_at", -7.0, 3.0))
 	var back_peak := float(backdrop.call("_height_at", 3.0, -7.0))
 	var front_height := float(backdrop.call("_height_at", 14.0, 3.0))
-	if left_peak < 3.0 or back_peak < 3.0 or front_height > -3.9:
+	if left_peak < -5.0 or back_peak < -5.0 or front_height > -5.9:
 		_fail("Las crestas deben crecer detrás y dejar libre el frente")
 		return
-	if backdrop.panorama_root == null or backdrop.panorama_root.get_child_count() != 2:
-		_fail("Faltan cordilleras en el encuadre de la cámara")
-		return
 	var camera := editor.get("camera") as Camera3D
-	var ridge := backdrop.panorama_root.get_child(0) as MeshInstance3D
-	var ridge_vertices := ridge.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array
-	var ridge_screen := camera.unproject_position(ridge.to_global(ridge_vertices[48]))
-	var screen_size := camera.get_viewport().get_visible_rect().size
-	if ridge_screen.x < 0.0 or ridge_screen.x > screen_size.x or ridge_screen.y < 0.0 or ridge_screen.y > screen_size.y:
-		_fail("La cordillera queda fuera del encuadre normal")
-		return
-	var track_depth := camera.to_local(Vector3(3.5, 0.0, 3.0)).z
-	if camera.to_local(ridge.to_global(ridge_vertices[48])).z >= track_depth:
-		_fail("La cordillera puede tapar la pista")
+	if camera.get_node_or_null("Cordilleras de fondo") != null:
+		_fail("Sigue habiendo montañas pegadas a la cámara")
 		return
 	if backdrop.cloud_root.get_child_count() != 12:
 		_fail("Faltan nubes móviles")
