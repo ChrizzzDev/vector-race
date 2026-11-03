@@ -95,6 +95,7 @@ func _build_terrain() -> void:
 		add_child(terrain)
 	terrain.mesh = terrain_mesh
 	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	material.vertex_color_use_as_albedo = true
 	material.roughness = 1.0
 	material.metallic = 0.0
@@ -117,9 +118,9 @@ func _height_at(x: float, z: float) -> float:
 func _append_triangle(vertices: PackedVector3Array, normals: PackedVector3Array, colors: PackedColorArray, a: Vector3, b: Vector3, c: Vector3) -> void:
 	var normal := (b - a).cross(c - a).normalized()
 	var level := (a.y + b.y + c.y) / 3.0
-	var rock := smoothstep(-5.0, 2.0, level)
+	var rock := smoothstep(-6.0, -2.6, level)
 	var snow := smoothstep(-2.8, -2.05, level)
-	var color := Color("0b1734").lerp(Color("555f78"), rock).lerp(Color("e2edff"), snow)
+	var color := Color("506b8f").lerp(Color("929ead"), rock).lerp(Color("e1e9f0"), snow)
 	for point in [a, b, c]:
 		vertices.append(point)
 		normals.append(normal)

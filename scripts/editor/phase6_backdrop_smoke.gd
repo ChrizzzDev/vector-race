@@ -9,7 +9,9 @@ func _initialize() -> void:
 func _check(editor: Node) -> void:
 	var backdrop := editor.get("backdrop") as MountainBackdrop
 	var terrain := backdrop.get_node("Montañas") as MeshInstance3D
-	var vertices := terrain.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array
+	var arrays := terrain.mesh.surface_get_arrays(0)
+	var vertices := arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array
+	var colors := arrays[Mesh.ARRAY_COLOR] as PackedColorArray
 	if vertices.size() / 3 != backdrop.triangle_count or backdrop.triangle_count > 20000:
 		_fail("El terreno no cumple el presupuesto de triángulos")
 		return
@@ -20,6 +22,13 @@ func _check(editor: Node) -> void:
 		if point.x >= backdrop.platform_origin.x and point.x <= backdrop.platform_origin.x + backdrop.platform_width and point.z >= backdrop.platform_origin.y and point.z <= backdrop.platform_origin.y + backdrop.platform_height and point.y > -3.9:
 			_fail("Una montaña puede tapar la cuadrícula")
 			return
+	for color in colors:
+		if color.r < 0.30 or color.g < 0.40 or color.b < 0.50:
+			_fail("Una ladera vuelve a ser casi negra")
+			return
+	if (terrain.material_override as StandardMaterial3D).shading_mode != BaseMaterial3D.SHADING_MODE_UNSHADED:
+		_fail("La iluminación vuelve a crear arcos oscuros")
+		return
 	var atmosphere := backdrop.get_child(0) as WorldEnvironment
 	if atmosphere == null or not atmosphere.environment.fog_enabled or atmosphere.environment.sky == null:
 		_fail("Faltan cielo degradado o niebla")
