@@ -28,7 +28,15 @@ func _check_feedback(editor: Node) -> void:
 	if Engine.time_scale != 1.0:
 		_fail("El hit-stop no terminó")
 		return
-	print("OK: meta, medallas, casi y restauración del tiempo")
+	panel.show_checkpoint_bonus(3.0)
+	panel.set_practice(true)
+	editor.call("_exit_drive")
+	var effects := editor.get("race_effects_root") as Node3D
+	if title.visible or miss.visible or panel.bonus_label.visible or panel.practice_label.visible or effects.get_child_count() != 0:
+		_fail("Quedan textos o partículas de carrera en el editor")
+		return
+	await process_frame
+	print("OK: meta, medallas, casi y limpieza al volver al editor")
 	quit(0)
 
 func _fail(message: String) -> void:

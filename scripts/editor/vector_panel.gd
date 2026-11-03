@@ -104,6 +104,12 @@ func set_practice(enabled: bool) -> void:
 	practice_mode = enabled
 	practice_label.visible = enabled
 
+func clear_feedback() -> void:
+	set_practice(false)
+	for label in [bonus_label, split_label]:
+		label.visible = false
+		label.text = ""
+
 func show_checkpoint_bonus(seconds: float) -> void:
 	bonus_label.text = "+%.1f s" % seconds
 	bonus_label.visible = true

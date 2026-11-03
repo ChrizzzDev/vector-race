@@ -25,6 +25,7 @@ var decorations: TrackDecorationView
 var backdrop: MountainBackdrop
 var car: PreviewCar
 var race_car: VectorCar
+var race_effects_root: Node3D
 var ghost_car: GhostCar
 var zone_view: BrakeZoneView
 var planning_markers: PlanningMarkers
@@ -108,6 +109,7 @@ var overlay_tween: Tween
 func _ready() -> void:
 	_build_world()
 	_build_ui()
+	_clear_race_feedback()
 	_build_sound()
 	_refresh_presets()
 	_refresh_views()
@@ -184,6 +186,9 @@ func _build_world() -> void:
 	add_child(car)
 	race_car = VectorCar.new()
 	add_child(race_car)
+	race_effects_root = Node3D.new()
+	race_effects_root.name = "Efectos de carrera"
+	add_child(race_effects_root)
 	vector_arrows = WorldVectorArrows.new()
 	add_child(vector_arrows)
 	ghost_car = GhostCar.new()
@@ -1393,6 +1398,8 @@ func _start_drive(source: Control = null) -> void:
 	if track.brake_zone_start >= track.brake_zone_end:
 		_invalid_action("La zona de frenado debe tener inicio y final distintos.")
 		return
+	_clear_race_feedback()
+	race_effects_root.visible = true
 	planned_run = source == planning_panel
 	plan_comparison_shown = false
 	prediction_error_label.visible = false
@@ -1524,7 +1531,7 @@ func _spawn_surface_particles(point: Vector2, planar_direction: Vector2, color: 
 	material.albedo_color = color
 	square.material = material
 	particles.mesh = square
-	add_child(particles)
+	race_effects_root.add_child(particles)
 	particles.emitting = true
 	get_tree().create_timer(0.7, true, false, true).timeout.connect(particles.queue_free)
 
@@ -1736,7 +1743,7 @@ func _spawn_confetti(point: Vector2) -> void:
 		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		square.material = material
 		particles.mesh = square
-		add_child(particles)
+		race_effects_root.add_child(particles)
 		particles.emitting = true
 		get_tree().create_timer(1.0, true, false, true).timeout.connect(particles.queue_free)
 
@@ -1794,6 +1801,7 @@ func _forget_ghost() -> void:
 	best_progress = 0.0
 
 func _exit_drive() -> void:
+	_clear_race_feedback()
 	race_car.surface_query = Callable()
 	race_car.control_query = Callable()
 	planned_run = false
@@ -1818,6 +1826,16 @@ func _exit_drive() -> void:
 	planning_markers.clear()
 	_update_ghost()
 	_show_validation()
+
+func _clear_race_feedback() -> void:
+	for label in [finish_label, near_miss_label, fall_label, prediction_error_label]:
+		label.visible = false
+		label.text = ""
+	vector_panel.clear_feedback()
+	race_effects_root.visible = false
+	for effect in race_effects_root.get_children():
+		race_effects_root.remove_child(effect)
+		effect.queue_free()
 
 func _set_editor_floor_visible(show: bool) -> void:
 	editor_ground.visible = show
