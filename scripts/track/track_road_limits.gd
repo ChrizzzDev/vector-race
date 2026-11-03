@@ -39,3 +39,13 @@ func distance_for_road_rule(point: Vector2) -> float:
 		var distance := point.distance_to(start + edge * fraction)
 		nearest = minf(nearest, maxf(0.0, distance - width + HALF_WIDTH))
 	return nearest
+
+func clearance_to_road(point: Vector2) -> float:
+	var clearance := INF
+	for i in range(0, segments.size(), 2):
+		var start := segments[i]
+		var edge := segments[i + 1] - start
+		var fraction := clampf((point - start).dot(edge) / maxf(edge.length_squared(), 0.000001), 0.0, 1.0)
+		var half_width := lerpf(segment_widths[i].x, segment_widths[i + 1].x, fraction)
+		clearance = minf(clearance, point.distance_to(start + edge * fraction) - half_width)
+	return clearance
