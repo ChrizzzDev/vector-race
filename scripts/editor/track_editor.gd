@@ -797,32 +797,44 @@ func _update_camera(delta: float) -> void:
 func _editor_camera_size() -> float:
 	var viewport_size := get_viewport().get_visible_rect().size
 	var free_rect := _editor_free_rect()
+	var track_bounds := _projected_track_bounds()
+	var platform_bounds := _projected_rect_bounds(Rect2(Vector2(track.grid_origin), Vector2(track.grid_width, track.grid_height)))
+	var focus := _editor_track_center()
+	var focus_x := focus.dot(camera.global_transform.basis.x)
+	var focus_y := focus.dot(camera.global_transform.basis.y)
+	var platform_x := maxf(absf(platform_bounds.position.x - focus_x), absf(platform_bounds.end.x - focus_x))
+	var platform_y := maxf(absf(platform_bounds.position.y - focus_y), absf(platform_bounds.end.y - focus_y))
+	var safe_width := maxf(free_rect.size.x - EDITOR_MARGIN * 2.0, 1.0)
+	var safe_height := maxf(free_rect.size.y - EDITOR_MARGIN * 2.0, 1.0)
+	var fill := 0.65
+	var track_size := maxf(track_bounds.size.x * viewport_size.y / (free_rect.size.x * fill), track_bounds.size.y * viewport_size.y / (free_rect.size.y * fill))
+	var platform_size := maxf(2.0 * platform_x * viewport_size.y / safe_width, 2.0 * platform_y * viewport_size.y / safe_height)
+	return maxf(3.5, maxf(track_size, platform_size))
+
+func _projected_track_bounds() -> Rect2:
+	if track.pieces.is_empty():
+		return _projected_rect_bounds(Rect2(Vector2(track.grid_origin), Vector2(track.grid_width, track.grid_height)))
+	var bounds := Rect2(Vector2(INF, INF), Vector2.ZERO)
+	var maximum := Vector2(-INF, -INF)
+	for piece in track.pieces:
+		var piece_bounds := _projected_rect_bounds(Rect2(Vector2(piece.cell), Vector2(piece.footprint_size())))
+		bounds.position = bounds.position.min(piece_bounds.position)
+		maximum = maximum.max(piece_bounds.end)
+	bounds.size = maximum - bounds.position
+	return bounds
+
+func _projected_rect_bounds(rect: Rect2) -> Rect2:
 	var right := camera.global_transform.basis.x
 	var up := camera.global_transform.basis.y
-	var projected_width := 0.0
-	var projected_height := 0.0
-	if track.pieces.is_empty():
-		projected_width = absf(right.x) * track.grid_width + absf(right.z) * track.grid_height
-		projected_height = absf(up.x) * track.grid_width + absf(up.z) * track.grid_height
-	else:
-		var min_right := INF
-		var max_right := -INF
-		var min_up := INF
-		var max_up := -INF
-		for piece in track.pieces:
-			var size := piece.footprint_size()
-			for dx in [0, size.x]:
-				for dz in [0, size.y]:
-					var corner := Vector3(piece.cell.x + dx, 0.0, piece.cell.y + dz)
-					var horizontal := corner.dot(right)
-					var vertical := corner.dot(up)
-					min_right = minf(min_right, horizontal)
-					max_right = maxf(max_right, horizontal)
-					min_up = minf(min_up, vertical)
-					max_up = maxf(max_up, vertical)
-		projected_width = max_right - min_right
-		projected_height = max_up - min_up
-	return maxf(5.5, maxf((projected_width + 2.0) * viewport_size.y / free_rect.size.x, (projected_height + 2.0) * viewport_size.y / free_rect.size.y))
+	var minimum := Vector2(INF, INF)
+	var maximum := Vector2(-INF, -INF)
+	for x in [rect.position.x, rect.end.x]:
+		for z in [rect.position.y, rect.end.y]:
+			var point := Vector3(x, 0.0, z)
+			var projected := Vector2(point.dot(right), point.dot(up))
+			minimum = minimum.min(projected)
+			maximum = maximum.max(projected)
+	return Rect2(minimum, maximum - minimum)
 
 func _editor_track_center() -> Vector3:
 	if track.pieces.is_empty():
@@ -837,8 +849,8 @@ func _editor_track_center() -> Vector3:
 
 func _editor_free_rect() -> Rect2:
 	var top := editor_panel.position.y + editor_panel.size.y + EDITOR_MARGIN
-	var bottom := bottom_bar.position.y - EDITOR_MARGIN
-	var right := editor_actions.position.x - EDITOR_MARGIN
+	var bottom := bottom_bar_home.y - EDITOR_MARGIN
+	var right := editor_actions_home.x - EDITOR_MARGIN
 	return Rect2(Vector2(EDITOR_MARGIN, top), Vector2(maxf(right - EDITOR_MARGIN, 1.0), maxf(bottom - top, 1.0)))
 
 func _track_camera_size() -> float:
