@@ -5,11 +5,13 @@ const GRID := 96
 const CELL_SIZE := 1.35
 const ORIGIN := Vector2(-55.0, -50.0)
 const SKIRT_HEIGHT := -4.0
-const PEAK_LIMIT := 3.0
+const PEAK_LIMIT := 9.0
 
 var noise := FastNoiseLite.new()
 var detail_noise := FastNoiseLite.new()
 var cloud_root: Node3D
+var panorama_root: Node3D
+var panorama_camera: Camera3D
 var cloud_phase := 0.0
 var triangle_count := GRID * GRID * 2
 var platform_origin := Vector2i.ZERO
@@ -25,6 +27,58 @@ func set_platform_size(origin: Vector2i, width: int, height: int) -> void:
 	if not is_node_ready():
 		return
 	_build_terrain()
+
+func attach_to_camera(camera: Camera3D) -> void:
+	panorama_camera = camera
+	panorama_root = Node3D.new()
+	panorama_root.name = "Cordilleras de fondo"
+	camera.add_child(panorama_root)
+	for layer in range(2):
+		var ridge := MeshInstance3D.new()
+		ridge.name = "Cordillera %d" % (layer + 1)
+		ridge.mesh = _panorama_mesh(layer)
+		ridge.position.z = -190.0 + float(layer) * 5.0
+		var material := StandardMaterial3D.new()
+		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		material.vertex_color_use_as_albedo = true
+		material.cull_mode = BaseMaterial3D.CULL_DISABLED
+		material.disable_fog = true
+		ridge.material_override = material
+		panorama_root.add_child(ridge)
+	_update_panorama_scale()
+
+func _panorama_mesh(layer: int) -> ArrayMesh:
+	var vertices := PackedVector3Array()
+	var colors := PackedColorArray()
+	var indices := PackedInt32Array()
+	for i in range(49):
+		var x := -0.55 + float(i) * 1.10 / 48.0
+		var peak := 0.17 + 0.055 * sin(x * 18.0 + float(layer) * 2.3) + 0.025 * sin(x * 51.0 + float(layer))
+		peak += 0.055 * smoothstep(0.18, 0.50, absf(x))
+		if layer == 1:
+			peak -= 0.07
+		vertices.append(Vector3(x, peak, 0.0))
+		vertices.append(Vector3(x, -0.55, 0.0))
+		colors.append(Color("78829e") if layer == 0 else Color("36445e"))
+		colors.append(Color("272f4b") if layer == 0 else Color("18243b"))
+		if i > 0:
+			var base := i * 2
+			indices.append_array(PackedInt32Array([base - 2, base - 1, base, base - 1, base + 1, base]))
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
+
+func _update_panorama_scale() -> void:
+	if panorama_camera == null or panorama_root == null:
+		return
+	var viewport_size := panorama_camera.get_viewport().get_visible_rect().size
+	var aspect := viewport_size.x / maxf(viewport_size.y, 1.0)
+	panorama_root.scale = Vector3(panorama_camera.size * aspect, panorama_camera.size, 1.0)
 
 func _ready() -> void:
 	noise.seed = 1701
@@ -106,17 +160,19 @@ func _height_at(x: float, z: float) -> float:
 	var dx := maxf(0.0, maxf(float(platform_origin.x) - x, x - float(platform_origin.x + platform_width)))
 	var dz := maxf(0.0, maxf(float(platform_origin.y) - z, z - float(platform_origin.y + platform_height)))
 	var distance := Vector2(dx, dz).length()
-	# La falda queda baja junto a la pista; la cresta se eleva más lejos.
-	var ridge := exp(-pow((distance - 12.0) / 10.0, 2.0))
-	var raw_height := -15.0 + ridge * (16.0 + broad * 6.0) + detail * 3.8
-	var fade := smoothstep(0.0, 6.0, distance)
+	# Solo crecen detrás y a los lados vistos desde la cámara isométrica (+X, +Z).
+	var behind := maxf(float(platform_origin.x) - x, float(platform_origin.y) - z)
+	var exposure := smoothstep(1.0, 4.0, behind)
+	var ridge := exp(-pow((distance - 7.0) / 4.0, 2.0))
+	var raw_height := -9.0 + ridge * (16.0 + broad * 4.0) + detail * 2.0
+	var fade := smoothstep(0.0, 4.0, distance) * exposure
 	return minf(PEAK_LIMIT, lerpf(SKIRT_HEIGHT, raw_height, fade))
 
 func _append_triangle(vertices: PackedVector3Array, normals: PackedVector3Array, colors: PackedColorArray, a: Vector3, b: Vector3, c: Vector3) -> void:
 	var normal := (b - a).cross(c - a).normalized()
 	var level := (a.y + b.y + c.y) / 3.0
-	var rock := smoothstep(-10.0, -2.0, level)
-	var snow := smoothstep(0.5, 3.0, level)
+	var rock := smoothstep(-5.0, 2.0, level)
+	var snow := smoothstep(4.0, 8.0, level)
 	var color := Color("0b1734").lerp(Color("555f78"), rock).lerp(Color("e2edff"), snow)
 	for point in [a, b, c]:
 		vertices.append(point)
@@ -152,3 +208,4 @@ func _build_clouds() -> void:
 func _process(delta: float) -> void:
 	cloud_phase += delta * 0.08
 	cloud_root.position.x = sin(cloud_phase) * 1.5
+	_update_panorama_scale()

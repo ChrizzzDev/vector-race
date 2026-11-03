@@ -195,6 +195,7 @@ func _build_world() -> void:
 	add_child(camera)
 	camera.look_at(_editor_track_center())
 	camera.current = true
+	backdrop.attach_to_camera(camera)
 	var light := DirectionalLight3D.new()
 	light.rotation_degrees = Vector3(-55, -30, 0)
 	light.shadow_enabled = true
