@@ -30,6 +30,9 @@ rotation = 0
 [resource]
 script = ExtResource("1_track")
 title = "Fácil · Llegada"
+grid_origin = Vector2i(2, 2)
+grid_width = 7
+grid_height = 8
 pieces = Array[ExtResource("2_piece")]([SubResource("Resource_start"), SubResource("Resource_straight_1"), SubResource("Resource_straight_2"), SubResource("Resource_finish")])
 medal_time_limit = 12.0
 brake_zone_start = 0.20

@@ -9,21 +9,21 @@ func _initialize() -> void:
 func _check(editor: Node) -> void:
 	var track := editor.get("track") as TrackData
 	editor.call("_on_piece_selected", TrackPieceData.Kind.WIDE_CORNER)
-	editor.call("_place_piece", Vector2i(10, 7))
-	if track.grid_width != 13 or track.grid_height != 10 or track.pieces.size() != 1:
+	editor.call("_place_piece", Vector2i(5, 4))
+	if track.grid_width != 9 or track.grid_height != 8 or track.pieces.size() != 1:
 		_fail("La curva del borde no expandió la cuadrícula y su margen")
 		return
 	var ground := editor.get("editor_ground") as MeshInstance3D
-	if (ground.mesh as PlaneMesh).size != Vector2(13, 10):
+	if (ground.mesh as PlaneMesh).size != Vector2(9, 8):
 		_fail("El plano visual no siguió el tamaño de la pista")
 		return
 	var copy := track.duplicate_track()
-	if copy.grid_width != 13 or copy.grid_height != 10:
+	if copy.grid_width != 9 or copy.grid_height != 8:
 		_fail("La copia para guardar perdió el tamaño de la cuadrícula")
 		return
 	var edge_track := TrackData.new()
 	edge_track.expand_for_piece(TrackPieceData.new(TrackPieceData.Kind.STRAIGHT, Vector2i.ZERO))
-	if edge_track.grid_origin != Vector2i(-1, -1) or edge_track.grid_width != 12 or edge_track.grid_height != 9:
+	if edge_track.grid_origin != Vector2i(-2, -2) or edge_track.grid_width != 9 or edge_track.grid_height != 8:
 		_fail("La cuadrícula no crece hacia la izquierda y arriba")
 		return
 	edge_track.grid_origin = Vector2i.ZERO

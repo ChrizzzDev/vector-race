@@ -191,9 +191,9 @@ func _build_world() -> void:
 	camera = Camera3D.new()
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	camera.size = 13.0
-	camera.position = Vector3(18.0, 18.0, 19.0)
+	camera.position = _editor_track_center() + Vector3(12.0, 18.0, 14.5)
 	add_child(camera)
-	camera.look_at(Vector3(6.0, 0.0, 4.5))
+	camera.look_at(_editor_track_center())
 	camera.current = true
 	var light := DirectionalLight3D.new()
 	light.rotation_degrees = Vector3(-55, -30, 0)

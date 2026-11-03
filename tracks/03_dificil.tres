@@ -60,6 +60,9 @@ rotation = 2
 [resource]
 script = ExtResource("1_track")
 title = "Difícil · Dos curvas"
+grid_origin = Vector2i(1, 1)
+grid_width = 9
+grid_height = 8
 pieces = Array[ExtResource("2_piece")]([SubResource("Resource_start"), SubResource("Resource_straight_1"), SubResource("Resource_straight_0"), SubResource("Resource_corner"), SubResource("Resource_straight_2"), SubResource("Resource_straight_3"), SubResource("Resource_wide"), SubResource("Resource_straight_4"), SubResource("Resource_finish")])
 medal_time_limit = 8.0
 brake_zone_start = 0.58

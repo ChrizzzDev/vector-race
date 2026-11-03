@@ -30,6 +30,9 @@ rotation = 1
 [resource]
 script = ExtResource("1_track")
 title = "Media · Frenada"
+grid_origin = Vector2i(2, 0)
+grid_width = 8
+grid_height = 7
 pieces = Array[ExtResource("2_piece")]([SubResource("Resource_start"), SubResource("Resource_wide"), SubResource("Resource_straight"), SubResource("Resource_finish")])
 medal_time_limit = 9.0
 brake_zone_start = 0.30

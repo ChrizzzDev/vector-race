@@ -1,10 +1,11 @@
 class_name TrackData
 extends Resource
 
-const BASE_WIDTH := 11
-const BASE_HEIGHT := 8
+const BASE_WIDTH := 7
+const BASE_HEIGHT := 6
 const MAX_WIDTH := 24
 const MAX_HEIGHT := 18
+const PLATFORM_MARGIN := 2
 
 @export var title: String = "Pista nueva"
 @export var pieces: Array[TrackPieceData] = []
@@ -12,8 +13,8 @@ const MAX_HEIGHT := 18
 @export var surface_zones: Array[SurfaceZoneData] = []
 @export_group("Cuadrícula")
 @export var grid_origin := Vector2i.ZERO
-@export_range(11, 24, 1) var grid_width := BASE_WIDTH
-@export_range(8, 18, 1) var grid_height := BASE_HEIGHT
+@export_range(7, 24, 1) var grid_width := BASE_WIDTH
+@export_range(6, 18, 1) var grid_height := BASE_HEIGHT
 
 func can_fit_piece(piece: TrackPieceData) -> bool:
 	var minimum := Vector2i(mini(grid_origin.x, piece.cell.x), mini(grid_origin.y, piece.cell.y))
@@ -23,22 +24,24 @@ func can_fit_piece(piece: TrackPieceData) -> bool:
 	return maximum.x - minimum.x <= MAX_WIDTH and maximum.y - minimum.y <= MAX_HEIGHT
 
 func expand_for_piece(piece: TrackPieceData) -> void:
-	var left := mini(grid_origin.x, piece.cell.x)
-	var top := mini(grid_origin.y, piece.cell.y)
+	if not can_fit_piece(piece):
+		return
 	var size := piece.footprint_size()
-	var right := maxi(grid_origin.x + grid_width, piece.cell.x + size.x)
-	var bottom := maxi(grid_origin.y + grid_height, piece.cell.y + size.y)
-	if piece.cell.x == left and right - left < MAX_WIDTH:
-		left -= 1
-	if piece.cell.y == top and bottom - top < MAX_HEIGHT:
-		top -= 1
-	if piece.cell.x + size.x == right and right - left < MAX_WIDTH:
-		right += 1
-	if piece.cell.y + size.y == bottom and bottom - top < MAX_HEIGHT:
-		bottom += 1
-	grid_origin = Vector2i(left, top)
-	grid_width = right - left
-	grid_height = bottom - top
+	var horizontal := _grown_axis(grid_origin.x, grid_width, piece.cell.x, size.x, MAX_WIDTH)
+	var vertical := _grown_axis(grid_origin.y, grid_height, piece.cell.y, size.y, MAX_HEIGHT)
+	grid_origin = Vector2i(horizontal.x, vertical.x)
+	grid_width = horizontal.y
+	grid_height = vertical.y
+
+func _grown_axis(current_start: int, current_size: int, piece_start: int, piece_size: int, maximum_size: int) -> Vector2i:
+	var current_end := current_start + current_size
+	var piece_end := piece_start + piece_size
+	var required_end := maxi(current_end, piece_end)
+	var desired_start := mini(current_start, piece_start - PLATFORM_MARGIN)
+	var desired_end := maxi(current_end, piece_end + PLATFORM_MARGIN)
+	var start := maxi(desired_start, required_end - maximum_size)
+	var end := mini(desired_end, start + maximum_size)
+	return Vector2i(start, end - start)
 
 @export_group("Medallas")
 @export_range(1.0, 120.0, 0.1) var medal_time_limit := 6.0
