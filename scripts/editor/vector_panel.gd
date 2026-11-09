@@ -3,6 +3,7 @@ extends CutPanel
 
 signal exit_requested
 signal restart_requested
+signal restart_from_start_requested
 
 var timer_label: Label
 var medal_icons: Array[Label] = []
@@ -28,7 +29,7 @@ func _ready() -> void:
 	heading.add_theme_color_override("font_color", UITheme.CYAN)
 	column.add_child(heading)
 	practice_label = Label.new()
-	practice_label.text = "PRÁCTICA · sin medallas · mantén R para empezar"
+	practice_label.text = "PRÁCTICA · sin medallas · reinicia desde salida"
 	practice_label.add_theme_color_override("font_color", UITheme.MAGENTA)
 	practice_label.add_theme_font_size_override("font_size", 12)
 	practice_label.visible = false
@@ -90,6 +91,11 @@ func _ready() -> void:
 	restart_button.focus_mode = Control.FOCUS_NONE
 	restart_button.pressed.connect(func() -> void: restart_requested.emit())
 	column.add_child(restart_button)
+	var start_button := Button.new()
+	start_button.text = "Desde la salida"
+	start_button.focus_mode = Control.FOCUS_NONE
+	start_button.pressed.connect(func() -> void: restart_from_start_requested.emit())
+	column.add_child(start_button)
 	var exit_button := Button.new()
 	exit_button.text = "Volver al editor (Esc)"
 	exit_button.focus_mode = Control.FOCUS_NONE

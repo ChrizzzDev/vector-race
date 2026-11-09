@@ -22,6 +22,7 @@ var fall_meshes: Array[MeshInstance3D] = []
 var using_imported_model := false
 var surface_query: Callable
 var control_query: Callable
+var touch_drive: TouchDrive
 var control_time := 0.0
 var last_surface: SurfaceZoneData
 var active_pad: SurfaceZoneData
@@ -313,6 +314,12 @@ func _physics_process(delta: float) -> void:
 	var brake := Input.is_action_pressed("race_brake")
 	var steering := Input.get_axis("race_left", "race_right")
 	var drifting := Input.is_action_pressed("race_drift")
+	if touch_drive != null and touch_drive.visible:
+		throttle = 1.0 if touch_drive.pressed(touch_drive.accelerate) else throttle
+		brake = brake or touch_drive.pressed(touch_drive.brake)
+		drifting = drifting or touch_drive.pressed(touch_drive.drift)
+		if touch_drive.pressed(touch_drive.left) or touch_drive.pressed(touch_drive.right):
+			steering = float(int(touch_drive.pressed(touch_drive.right)) - int(touch_drive.pressed(touch_drive.left)))
 	var brake_strength := 1.0
 	if control_query.is_valid():
 		var controls: Dictionary = control_query.call(control_time)

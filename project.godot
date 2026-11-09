@@ -21,6 +21,7 @@ ShakeService="*res://scripts/editor/shake_service.gd"
 
 [display]
 
+window/handheld/orientation=4
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 

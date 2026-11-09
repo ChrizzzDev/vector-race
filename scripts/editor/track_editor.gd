@@ -72,6 +72,12 @@ var last_shake_offset := Vector3.ZERO
 var editor_zoom := 1.0
 var editor_pan := Vector3.ZERO
 var editor_panning := false
+var touch_available := false
+var touch_drive: TouchDrive
+var zoom_buttons: HBoxContainer
+var touch_origin := Vector2.ZERO
+var touch_on_track := false
+var touch_dragged := false
 var gamepad_editing := false
 var gamepad_cursor: Label
 var gamepad_position := Vector2.ZERO
@@ -111,6 +117,7 @@ var panel_tween: Tween
 var overlay_tween: Tween
 
 func _ready() -> void:
+	touch_available = DisplayServer.is_touchscreen_available() or "--touch-ui" in OS.get_cmdline_user_args()
 	_build_world()
 	_build_ui()
 	_clear_race_feedback()
@@ -319,6 +326,16 @@ func _build_ui() -> void:
 	rotate_button.custom_minimum_size.x = 42
 	rotate_button.pressed.connect(_rotate_piece)
 	top_row.add_child(rotate_button)
+	zoom_buttons = HBoxContainer.new()
+	top_row.add_child(zoom_buttons)
+	for direction in [-1, 1]:
+		var zoom := Button.new()
+		zoom.text = "+" if direction > 0 else "−"
+		zoom.custom_minimum_size = Vector2(40, 40)
+		zoom.tooltip_text = "Acercar pista" if direction > 0 else "Alejar pista"
+		zoom.pressed.connect(_zoom_editor.bind(direction > 0))
+		zoom_buttons.add_child(zoom)
+	zoom_buttons.visible = touch_available
 	status_label = Label.new()
 	status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -356,11 +373,12 @@ func _build_ui() -> void:
 	vector_panel.visible = false
 	vector_panel.exit_requested.connect(_exit_drive)
 	vector_panel.restart_requested.connect(_restart_attempt)
+	vector_panel.restart_from_start_requested.connect(_restart_attempt.bind(true))
 	hud_gauges = HudGauges.new()
 	hud_gauges.theme = ui_theme
 	hud_gauges.scale = Vector2.ONE * 0.75
 	var viewport_size := get_viewport().get_visible_rect().size
-	hud_home = Vector2(viewport_size.x - 267.0, viewport_size.y - 184.0)
+	hud_home = Vector2(viewport_size.x - 267.0, 24.0 if touch_available else viewport_size.y - 184.0)
 	hud_gauges.position = hud_home
 	layer.add_child(hud_gauges)
 	hud_gauges.visible = false
@@ -380,6 +398,9 @@ func _build_ui() -> void:
 	planning_panel.drive_requested.connect(_drive_from_plan)
 	planning_panel.back_requested.connect(_cancel_planning)
 	_build_piece_bar(layer)
+	touch_drive = TouchDrive.new()
+	layer.add_child(touch_drive)
+	race_car.touch_drive = touch_drive
 	gamepad_cursor = Label.new()
 	gamepad_cursor.text = "+"
 	gamepad_cursor.add_theme_font_size_override("font_size", 32)
@@ -549,7 +570,7 @@ func _layout_floating_ui() -> void:
 	bottom_bar.offset_bottom = -EDITOR_MARGIN
 	bottom_bar.offset_top = -EDITOR_MARGIN - bar_height
 	bottom_bar_home = bottom_bar.position
-	hud_home = Vector2(viewport_size.x - 267.0, viewport_size.y - 184.0)
+	hud_home = Vector2(viewport_size.x - 267.0, 24.0 if touch_available else viewport_size.y - 184.0)
 	if bar_tween == null or not bar_tween.is_running():
 		bottom_bar.position = bottom_bar_home
 	if hud_tween == null or not hud_tween.is_running():
@@ -913,6 +934,17 @@ func _track_camera_size() -> float:
 	return clampf(maxf(max_y - min_y + 2.5, (max_x - min_x + 2.5) / aspect), 5.5, 14.0)
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch and event.pressed and not touch_available:
+		touch_available = true
+		zoom_buttons.show()
+		_refresh_touch_controls()
+		_layout_floating_ui()
+	if touch_on_track and event is InputEventMouseButton and event.device == InputEvent.DEVICE_ID_EMULATION and not event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		touch_on_track = false
+		if not touch_dragged and not race_mode and not planning_mode and _editor_free_rect().has_point(event.position):
+			_edit_cell(_screen_cell(event.position))
+		get_viewport().set_input_as_handled()
+		return
 	if race_mode:
 		if event.is_action_pressed("race_teacher"):
 			vector_panel.toggle_teacher()
@@ -971,9 +1003,16 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if race_mode:
 		return
+	if event is InputEventMouseButton and event.device == InputEvent.DEVICE_ID_EMULATION and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed:
+			touch_origin = event.position
+			touch_on_track = true
+			touch_dragged = false
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventMouseButton:
 		if event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
-			editor_zoom = clampf(editor_zoom * (0.85 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1.15), 0.5, 2.25)
+			_zoom_editor(event.button_index == MOUSE_BUTTON_WHEEL_UP)
 			get_viewport().set_input_as_handled()
 			return
 		if event.button_index == MOUSE_BUTTON_LEFT:
@@ -988,7 +1027,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				_update_ghost()
 				get_viewport().set_input_as_handled()
 				return
-	if event is InputEventMouseMotion and editor_panning:
+	if event is InputEventMouseMotion and (editor_panning or touch_on_track):
+		if touch_on_track and not touch_dragged and event.position.distance_to(touch_origin) < 12.0:
+			return
+		touch_dragged = touch_on_track
 		var before := _ground_point_at(event.position - event.relative)
 		var after := _ground_point_at(event.position)
 		editor_pan += before - after
@@ -1007,6 +1049,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
 		_edit_cell(_screen_cell(event.position), event.button_index == MOUSE_BUTTON_RIGHT)
 		get_viewport().set_input_as_handled()
+
+func _zoom_editor(inward: bool) -> void:
+	editor_zoom = clampf(editor_zoom * (0.85 if inward else 1.15), 0.5, 2.25)
+
+func _refresh_touch_controls() -> void:
+	touch_drive.visible = touch_available and race_mode and not planned_run
 
 func _edit_cell(cell: Vector2i, erase: bool = false) -> void:
 	if not _inside(cell):
@@ -1487,6 +1535,7 @@ func _start_drive(source: Control = null) -> void:
 		planning_trajectory.clear()
 	car.visible = false
 	race_mode = true
+	_refresh_touch_controls()
 	practice_mode = false
 	last_checkpoint_snapshot.clear()
 	_set_editor_floor_visible(false)
@@ -1894,6 +1943,7 @@ func _exit_drive() -> void:
 	race_car.end_drive()
 	ghost_car.stop()
 	race_mode = false
+	_refresh_touch_controls()
 	_set_editor_floor_visible(true)
 	vector_arrows.visible = false
 	_transition_panels(vector_panel, editor_panel)
