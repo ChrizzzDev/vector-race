@@ -24,13 +24,16 @@ func _ready() -> void:
 	super._ready()
 	position = Vector2(16, 16)
 	custom_minimum_size.x = 500
+	controls_column = VBoxContainer.new()
+	controls_column.add_theme_constant_override("separation", 8)
+	add_child(controls_column)
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(470, 470)
+	scroll.custom_minimum_size = Vector2(470, 420)
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.follow_focus = true
-	add_child(scroll)
+	controls_column.add_child(scroll)
 	var column := VBoxContainer.new()
-	controls_column = column
+	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	column.add_theme_constant_override("separation", 8)
 	scroll.add_child(column)
 	var heading := Label.new()
@@ -76,14 +79,18 @@ func _ready() -> void:
 	teacher_notes.add_theme_color_override("font_color", UITheme.GOLD)
 	teacher_notes.visible = false
 	column.add_child(teacher_notes)
-	drive_button = Button.new()
-	drive_button.text = "Conducir con mi plan"
-	drive_button.pressed.connect(func() -> void: drive_requested.emit())
-	column.add_child(drive_button)
+	var footer := HBoxContainer.new()
+	footer.add_theme_constant_override("separation", 8)
+	controls_column.add_child(footer)
 	var back_button := Button.new()
 	back_button.text = "Volver al editor (Esc)"
 	back_button.pressed.connect(func() -> void: back_requested.emit())
-	column.add_child(back_button)
+	footer.add_child(back_button)
+	drive_button = Button.new()
+	drive_button.text = "Conducir con mi plan"
+	drive_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	drive_button.pressed.connect(func() -> void: drive_requested.emit())
+	footer.add_child(drive_button)
 
 func set_touch_layout(enabled: bool) -> void:
 	if enabled == touch_layout:
