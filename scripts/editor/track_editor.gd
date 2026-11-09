@@ -1,5 +1,6 @@
 extends Node3D
 
+const GARAGE_CONFIG := "user://garage.cfg"
 const SAVE_DIR := "user://tracks"
 const PRESET_DIR := "res://tracks"
 const PIECE_NAMES := ["Recta", "Curva 90°", "Curva amplia", "Salida", "Meta", "Checkpoint", "Borrar", "Impulso", "Aceite", "Arena"]
@@ -84,6 +85,9 @@ var gamepad_position := Vector2.ZERO
 var ui_theme: Theme
 var editor_panel: PanelContainer
 var controls_dialog: AcceptDialog
+var garage: GaragePanel
+var garage_button: Button
+var vehicle_index := 0
 var piece_row: HBoxContainer
 var compact_piece_row: HBoxContainer
 var compact_picker: OptionButton
@@ -128,6 +132,7 @@ func _ready() -> void:
 	_build_sound()
 	_refresh_presets()
 	_refresh_views()
+	_restore_vehicle()
 
 func _build_world() -> void:
 	backdrop = MountainBackdrop.new()
@@ -312,6 +317,9 @@ func _build_ui() -> void:
 	help_button.tooltip_text = "Ver atajos (F1)"
 	help_button.pressed.connect(_show_controls)
 	top_row.add_child(help_button)
+	garage_button = Button.new()
+	garage_button.pressed.connect(_open_garage)
+	top_row.add_child(garage_button)
 	controls_dialog = AcceptDialog.new()
 	controls_dialog.title = "Controles"
 	controls_dialog.ok_button_text = "Listo"
@@ -321,7 +329,7 @@ func _build_ui() -> void:
 Clic · colocar     Clic derecho · borrar
 Rueda · zoom     Alt + arrastrar · mover vista
 Ctrl + S · guardar     Ctrl + O · cargar mi pista
-F5 · conducir     F6 · planear     F3 · diagnóstico
+G · garaje     F5 · conducir     F6 · planear     F3 · diagnóstico
 En carrera: WASD o flechas · conducir     Espacio · derrapar
 R · reiniciar     Mantén R · desde salida     Tab · profesor     Esc · salir
 
@@ -524,6 +532,12 @@ En carrera, puedes sostener dirección y acelerador a la vez."""
 	near_miss_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	near_miss_label.visible = false
 	layer.add_child(near_miss_label)
+	garage = GaragePanel.new()
+	garage.theme = ui_theme
+	garage.vehicle_selected.connect(_select_vehicle)
+	garage.closed.connect(garage_button.grab_focus)
+	layer.add_child(garage)
+	_install_button_motion(garage)
 	get_viewport().size_changed.connect(_layout_floating_ui)
 	_layout_floating_ui()
 	call_deferred("_animate_piece_bar", true)
@@ -1008,6 +1022,10 @@ func _track_camera_size() -> float:
 	return clampf(maxf(max_y - min_y + 2.5, (max_x - min_x + 2.5) / aspect), 5.5, 14.0)
 
 func _input(event: InputEvent) -> void:
+	if garage.visible:
+		if garage.handle_input(event):
+			get_viewport().set_input_as_handled()
+		return
 	if event is InputEventScreenTouch and event.pressed and not touch_available:
 		touch_available = true
 		zoom_buttons.show()
@@ -1065,10 +1083,37 @@ func _input(event: InputEvent) -> void:
 		return
 	get_viewport().set_input_as_handled()
 
+func _open_garage() -> void:
+	_set_gamepad_editing(false)
+	garage.present(vehicle_index)
+
+func _restore_vehicle() -> void:
+	var config := ConfigFile.new()
+	var index := 0
+	if config.load(GARAGE_CONFIG) == OK:
+		index = maxi(0, CarCatalog.IDS.find(config.get_value("garage", "vehicle", "")))
+	_apply_vehicle(index)
+
+func _select_vehicle(index: int) -> void:
+	_apply_vehicle(index)
+	var config := ConfigFile.new()
+	config.set_value("garage", "vehicle", CarCatalog.IDS[index])
+	if config.save(GARAGE_CONFIG) != OK:
+		_set_status("Carro aplicado a la sesión. No se pudo guardar la selección.", false)
+
+func _apply_vehicle(index: int) -> void:
+	vehicle_index = index
+	garage_button.text = "Garaje"
+	garage_button.tooltip_text = "Carro: %s · G para abrir" % CarCatalog.NAMES[index]
+	race_car.set_vehicle(index)
+	car.set_vehicle(index)
+
 func _show_controls() -> void:
 	controls_dialog.popup_centered()
 
 func _unhandled_input(event: InputEvent) -> void:
+	if garage.visible:
+		return
 	if event is InputEventKey and event.pressed and event.keycode == KEY_F3 and not event.echo:
 		debug_overlay.visible = not debug_overlay.visible
 		get_viewport().set_input_as_handled()
@@ -1131,6 +1176,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		elif event.keycode == KEY_F1:
 			_show_controls()
+			get_viewport().set_input_as_handled()
+		elif event.keycode == KEY_G:
+			_open_garage()
 			get_viewport().set_input_as_handled()
 		elif event.keycode == KEY_F5:
 			_start_direct_drive()

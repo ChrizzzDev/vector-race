@@ -20,6 +20,7 @@ var brake_lights: StandardMaterial3D
 var body_anchor: Node3D
 var fall_meshes: Array[MeshInstance3D] = []
 var using_imported_model := false
+var vehicle_index := 0
 var surface_query: Callable
 var control_query: Callable
 var touch_drive: TouchDrive
@@ -69,33 +70,44 @@ func _build_car_visual() -> void:
 	_build_lights()
 	_collect_fall_meshes(visual_root)
 
+func set_vehicle(index: int) -> void:
+	if index == vehicle_index:
+		return
+	vehicle_index = index
+	if fall_tween != null and fall_tween.is_running():
+		fall_tween.kill()
+	for child in visual_root.get_children():
+		visual_root.remove_child(child)
+		child.queue_free()
+	wheel_spinners.clear()
+	front_steering.clear()
+	visual_materials.clear()
+	fall_meshes.clear()
+	_build_car_visual()
+
 func _build_imported_model() -> bool:
-	const MODEL_PATH := "res://assets/cars/race.glb"
-	if not ResourceLoader.exists(MODEL_PATH):
-		return false
-	var packed := load(MODEL_PATH) as PackedScene
-	if packed == null:
-		return false
-	var model := packed.instantiate() as Node3D
+	var model := CarCatalog.instantiate(vehicle_index)
 	if model == null:
 		return false
-	model.scale = Vector3.ONE * 0.32
+	var wheels: Array[Node3D] = []
+	for wheel_name in ["wheel-front-left", "wheel-front-right", "wheel-back-left", "wheel-back-right"]:
+		var wheel := model.find_child(wheel_name, true, false) as Node3D
+		if wheel == null:
+			model.free()
+			return false
+		wheels.append(wheel)
+	model.scale = Vector3.ONE * CarCatalog.race_scale(vehicle_index)
 	model.rotation.y = PI
 	visual_root.add_child(model)
-	for name in ["wheel-front-left", "wheel-front-right", "wheel-back-left", "wheel-back-right"]:
-		var wheel := model.find_child(name, true, false) as Node3D
-		if wheel == null:
-			model.queue_free()
-			wheel_spinners.clear()
-			front_steering.clear()
-			return false
+	for i in range(wheels.size()):
+		var wheel := wheels[i]
 		var parent := wheel.get_parent()
 		var location := wheel.position
 		parent.remove_child(wheel)
 		var steering_pivot := Node3D.new()
 		steering_pivot.position = location
 		parent.add_child(steering_pivot)
-		if name.begins_with("wheel-front"):
+		if i < 2:
 			front_steering.append(steering_pivot)
 		var rolling := Node3D.new()
 		steering_pivot.add_child(rolling)
@@ -103,6 +115,8 @@ func _build_imported_model() -> bool:
 		rolling.add_child(wheel)
 		wheel_spinners.append(rolling)
 	body_anchor = model.find_child("body", true, false) as Node3D
+	if body_anchor == null:
+		body_anchor = model
 	return true
 
 func _build_low_poly_visual() -> void:
@@ -153,15 +167,20 @@ func _build_lights() -> void:
 	var headlights := _make_material(Color("dffaff"), 2.2)
 	brake_lights = _make_material(Color("ff3e5d"), 1.1)
 	var lamp_mesh := BoxMesh.new()
+	var kart := using_imported_model and CarCatalog.is_kart(vehicle_index)
 	lamp_mesh.size = Vector3(0.20, 0.08, 0.025) if using_imported_model else Vector3(0.075, 0.035, 0.018)
+	if kart:
+		lamp_mesh.size = Vector3(0.12, 0.06, 0.025)
 	for side in [-1.0, 1.0]:
 		for front in [true, false]:
 			var lamp := MeshInstance3D.new()
 			lamp.mesh = lamp_mesh
 			lamp.material_override = headlights if front else brake_lights
-			if using_imported_model:
+			if kart:
+				lamp.position = Vector3(side * 0.25, 0.16, 0.78 if front else -0.60)
+			elif using_imported_model:
 				# El GLB mira hacia +Z antes de la rotación del modelo.
-				lamp.position = Vector3(side * 0.40, 0.075, 1.285 if front else -1.285)
+				lamp.position = Vector3(side * 0.40, 0.075, (1.335 if vehicle_index == 1 else 1.285) * (1.0 if front else -1.0))
 			else:
 				lamp.position = Vector3(side * 0.095, 0.145, -0.407 if front else 0.387)
 			body_anchor.add_child(lamp)
