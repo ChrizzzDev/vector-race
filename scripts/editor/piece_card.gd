@@ -9,10 +9,11 @@ var hovering := false
 
 func _ready() -> void:
 	custom_minimum_size = Vector2(116, 98)
-	focus_mode = Control.FOCUS_NONE
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	for state in ["normal", "hover", "pressed", "disabled", "focus"]:
 		add_theme_stylebox_override(state, StyleBoxEmpty.new())
+	focus_entered.connect(queue_redraw)
+	focus_exited.connect(queue_redraw)
 	mouse_entered.connect(func() -> void: hovering = true; queue_redraw())
 	mouse_exited.connect(func() -> void: hovering = false; queue_redraw())
 
@@ -22,7 +23,7 @@ func set_selected_visual(value: bool) -> void:
 
 func _draw() -> void:
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2(size.x / 116.0, size.y / 98.0))
-	var border := UITheme.GOLD if selected_visual else UITheme.CYAN if hovering else UITheme.CYAN.darkened(0.55)
+	var border := UITheme.GOLD if selected_visual else UITheme.CYAN if hovering or has_focus() else UITheme.CYAN.darkened(0.55)
 	var fill := UITheme.BACKGROUND.lightened(0.08 if selected_visual else 0.04)
 	var outline := PackedVector2Array([
 		Vector2(0, 0), Vector2(104, 0), Vector2(116, 12),

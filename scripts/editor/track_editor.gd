@@ -3,6 +3,7 @@ extends Node3D
 const SAVE_DIR := "user://tracks"
 const PRESET_DIR := "res://tracks"
 const PIECE_NAMES := ["Recta", "Curva 90°", "Curva amplia", "Salida", "Meta", "Checkpoint", "Borrar", "Impulso", "Aceite", "Arena"]
+const PIECE_BAR_ORDER := [0, 1, 2, 100, 3, 4, 5, 7, 8, 9, 6]
 const PIECE_BAR_WIDTH := 1120.0
 const EDITOR_MARGIN := 16.0
 
@@ -71,6 +72,9 @@ var last_shake_offset := Vector3.ZERO
 var editor_zoom := 1.0
 var editor_pan := Vector3.ZERO
 var editor_panning := false
+var gamepad_editing := false
+var gamepad_cursor: Label
+var gamepad_position := Vector2.ZERO
 var ui_theme: Theme
 var editor_panel: PanelContainer
 var editor_actions: VBoxContainer
@@ -286,6 +290,7 @@ func _build_ui() -> void:
 	)
 	var file_menu := MenuButton.new()
 	file_menu.text = "Archivo ▾"
+	file_menu.focus_mode = Control.FOCUS_ALL
 	file_menu.get_popup().add_item("Guardar .tres", 0)
 	file_menu.get_popup().add_item("Cargar mi pista", 1)
 	file_menu.get_popup().id_pressed.connect(func(id: int) -> void:
@@ -375,6 +380,15 @@ func _build_ui() -> void:
 	planning_panel.drive_requested.connect(_drive_from_plan)
 	planning_panel.back_requested.connect(_cancel_planning)
 	_build_piece_bar(layer)
+	gamepad_cursor = Label.new()
+	gamepad_cursor.text = "+"
+	gamepad_cursor.add_theme_font_size_override("font_size", 32)
+	gamepad_cursor.add_theme_color_override("font_color", UITheme.GOLD)
+	gamepad_cursor.add_theme_color_override("font_outline_color", UITheme.BACKGROUND)
+	gamepad_cursor.add_theme_constant_override("outline_size", 6)
+	gamepad_cursor.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	gamepad_cursor.hide()
+	layer.add_child(gamepad_cursor)
 	_install_button_motion(layer)
 	_update_piece_buttons()
 	transition_overlay = ColorRect.new()
@@ -588,7 +602,7 @@ func _build_straight_variant_menu(card: PieceCard) -> void:
 	more_pieces_menu = MenuButton.new()
 	more_pieces_menu.text = "▾"
 	more_pieces_menu.tooltip_text = "Variantes de recta"
-	more_pieces_menu.focus_mode = Control.FOCUS_NONE
+	more_pieces_menu.focus_mode = Control.FOCUS_ALL
 	more_pieces_menu.anchor_left = 1.0
 	more_pieces_menu.anchor_right = 1.0
 	more_pieces_menu.offset_left = -28.0
@@ -640,6 +654,7 @@ func _transition_panels(outgoing: Control, incoming: Control) -> void:
 	_animate_piece_bar(incoming == editor_panel)
 	_animate_hud_gauges(incoming == vector_panel)
 	settings_panel.visible = false
+	_set_gamepad_editing(false)
 	if incoming == editor_panel:
 		editor_actions.visible = true
 		editor_actions.position = editor_actions_home + Vector2(36, 0)
@@ -675,6 +690,10 @@ func _transition_panels(outgoing: Control, incoming: Control) -> void:
 		outgoing.mouse_filter = Control.MOUSE_FILTER_STOP
 		editor_actions.visible = incoming == editor_panel
 		editor_actions.mouse_filter = Control.MOUSE_FILTER_PASS
+		if incoming == editor_panel and not Input.get_connected_joypads().is_empty():
+			preset_select.grab_focus()
+		elif incoming == planning_panel and not Input.get_connected_joypads().is_empty():
+			planning_panel.drive_button.grab_focus()
 	)
 	transition_overlay.modulate.a = 0.0
 	overlay_tween = create_tween()
@@ -696,12 +715,11 @@ func _install_button_motion(root: Node) -> void:
 
 func _update_piece_buttons() -> void:
 	var selected_index := _selected_toolbar_index()
-	var display_order := [0, 1, 2, 100, 3, 4, 5, 7, 8, 9, 6]
 	for i in range(piece_buttons.size()):
 		var animation := piece_buttons[i].get_node_or_null("ButtonMotion") as ButtonMotion
 		if animation != null:
-			animation.set_selected(display_order[i] == selected_index)
-		piece_buttons[i].set_selected_visual(display_order[i] == selected_index)
+			animation.set_selected(PIECE_BAR_ORDER[i] == selected_index)
+		piece_buttons[i].set_selected_visual(PIECE_BAR_ORDER[i] == selected_index)
 	if more_pieces_menu != null:
 		more_pieces_menu.tooltip_text = "Variante: %s" % ("larga" if selected_kind == TrackPieceData.Kind.LONG_STRAIGHT else "ancha" if selected_kind == TrackPieceData.Kind.WIDE_STRAIGHT else "transición" if selected_kind == TrackPieceData.Kind.WIDTH_TRANSITION else "normal")
 
@@ -760,16 +778,34 @@ func _process(delta: float) -> void:
 		_restart_attempt(true)
 	if race_mode or planning_mode:
 		return
+	if gamepad_editing:
+		var stick := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
+		var free := _editor_free_rect()
+		gamepad_position = (gamepad_position + stick * 600.0 * delta).clamp(free.position, free.end)
+		gamepad_cursor.position = gamepad_position - gamepad_cursor.size * 0.5
+		_update_hovered_cell(_screen_cell(gamepad_position))
+		return
 	if editor_panning:
 		if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 			editor_panning = false
 			hovered_cell = _mouse_cell()
 			_update_ghost()
 		return
-	var cell := _mouse_cell()
+	_update_hovered_cell(_mouse_cell())
+
+func _update_hovered_cell(cell: Vector2i) -> void:
 	if cell != hovered_cell:
 		hovered_cell = cell
 		_update_ghost()
+
+func _set_gamepad_editing(enabled: bool) -> void:
+	gamepad_editing = enabled
+	gamepad_cursor.visible = enabled
+	if enabled:
+		gamepad_position = _editor_free_rect().get_center()
+		var focused := get_viewport().gui_get_focus_owner()
+		if focused != null:
+			focused.release_focus()
 
 func _update_camera(delta: float) -> void:
 	var focus := _editor_track_center()
@@ -876,34 +912,64 @@ func _track_camera_size() -> float:
 	var aspect := maxf(viewport_size.x / maxf(viewport_size.y, 1.0), 0.1)
 	return clampf(maxf(max_y - min_y + 2.5, (max_x - min_x + 2.5) / aspect), 5.5, 14.0)
 
+func _input(event: InputEvent) -> void:
+	if race_mode:
+		if event.is_action_pressed("race_teacher"):
+			vector_panel.toggle_teacher()
+		elif event.is_action_pressed("race_exit"):
+			_exit_drive()
+		elif event.is_action_pressed("race_restart"):
+			r_held = true
+			r_long_triggered = false
+			r_hold_started_msec = Time.get_ticks_msec()
+		elif event.is_action_released("race_restart"):
+			if r_held and not r_long_triggered:
+				_restart_attempt()
+			r_held = false
+			r_long_triggered = false
+		else:
+			return
+		get_viewport().set_input_as_handled()
+		return
+	if event is InputEventMouseButton and event.pressed and gamepad_editing:
+		_set_gamepad_editing(false)
+	if not event is InputEventJoypadButton or not event.pressed:
+		return
+	if not planning_mode and event.button_index == JOY_BUTTON_BACK:
+		_set_gamepad_editing(not gamepad_editing)
+		if not gamepad_editing:
+			preset_select.grab_focus()
+	elif gamepad_editing:
+		match event.button_index:
+			JOY_BUTTON_A:
+				_edit_cell(_screen_cell(gamepad_position))
+			JOY_BUTTON_X:
+				_edit_cell(_screen_cell(gamepad_position), true)
+			JOY_BUTTON_Y:
+				_rotate_piece()
+			JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER:
+				var index := PIECE_BAR_ORDER.find(_selected_toolbar_index())
+				var step := 1 if event.button_index == JOY_BUTTON_RIGHT_SHOULDER else -1
+				piece_buttons[posmod(index + step, piece_buttons.size())].pressed.emit()
+			_:
+				return
+	elif not planning_mode and event.button_index in [JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN, JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT] and get_viewport().gui_get_focus_owner() == null:
+		preset_select.grab_focus()
+	else:
+		return
+	get_viewport().set_input_as_handled()
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and event.keycode == KEY_F3 and not event.echo:
 		debug_overlay.visible = not debug_overlay.visible
 		get_viewport().set_input_as_handled()
 		return
 	if planning_mode:
-		if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+		if event.is_action_pressed("ui_cancel"):
 			_cancel_planning()
 			get_viewport().set_input_as_handled()
 		return
 	if race_mode:
-		if event is InputEventKey and event.pressed and event.keycode == KEY_TAB and not event.echo:
-			vector_panel.toggle_teacher()
-			get_viewport().set_input_as_handled()
-		elif event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
-			_exit_drive()
-			get_viewport().set_input_as_handled()
-		elif event is InputEventKey and event.keycode == KEY_R:
-			if event.pressed and not event.echo:
-				r_held = true
-				r_long_triggered = false
-				r_hold_started_msec = Time.get_ticks_msec()
-			elif not event.pressed:
-				if r_held and not r_long_triggered:
-					_restart_attempt()
-				r_held = false
-				r_long_triggered = false
-			get_viewport().set_input_as_handled()
 		return
 	if event is InputEventMouseButton:
 		if event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
@@ -938,29 +1004,26 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.keycode == KEY_0:
 			_on_piece_selected(6)
 			get_viewport().set_input_as_handled()
-	if event is InputEventMouseButton and event.pressed:
-		var cell := _mouse_cell()
-		if not _inside(cell):
-			return
-		if event.button_index == MOUSE_BUTTON_LEFT:
-			if selected_kind == -1:
-				_erase_piece(cell)
-			else:
-				_place_piece(cell)
-		elif event.button_index == MOUSE_BUTTON_RIGHT:
-			_erase_piece(cell)
+	if event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
+		_edit_cell(_screen_cell(event.position), event.button_index == MOUSE_BUTTON_RIGHT)
 		get_viewport().set_input_as_handled()
 
+func _edit_cell(cell: Vector2i, erase: bool = false) -> void:
+	if not _inside(cell):
+		return
+	if erase or selected_kind == -1:
+		_erase_piece(cell)
+	else:
+		_place_piece(cell)
+
 func _mouse_cell() -> Vector2i:
-	if camera == null:
-		return Vector2i(-1, -1)
-	var mouse := get_viewport().get_mouse_position()
-	var origin := camera.project_ray_origin(mouse)
-	var direction := camera.project_ray_normal(mouse)
+	return _screen_cell(get_viewport().get_mouse_position())
+
+func _screen_cell(screen_position: Vector2) -> Vector2i:
+	var origin := camera.project_ray_origin(screen_position)
+	var direction := camera.project_ray_normal(screen_position)
 	var hit: Variant = Plane(Vector3.UP, 0.0).intersects_ray(origin, direction)
-	if hit == null:
-		return Vector2i(-1, -1)
-	return Vector2i(floori(hit.x), floori(hit.z))
+	return Vector2i(floori(hit.x), floori(hit.z)) if hit != null else Vector2i(-1, -1)
 
 func _ground_point_at(screen_position: Vector2) -> Vector3:
 	var origin := camera.project_ray_origin(screen_position)

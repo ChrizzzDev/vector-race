@@ -309,24 +309,22 @@ func _physics_process(delta: float) -> void:
 	if not active:
 		return
 	_update_surface_effect(delta)
-	var throttle := Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)
-	var brake := Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN)
-	var steering := float(int(Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT)) - int(Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)))
-	var drifting := Input.is_key_pressed(KEY_SPACE)
+	var throttle := Input.get_action_strength("race_accelerate")
+	var brake := Input.is_action_pressed("race_brake")
+	var steering := Input.get_axis("race_left", "race_right")
+	var drifting := Input.is_action_pressed("race_drift")
 	var brake_strength := 1.0
 	if control_query.is_valid():
 		var controls: Dictionary = control_query.call(control_time)
-		throttle = float(controls.throttle) > 0.0
+		throttle = float(controls.throttle)
 		brake = bool(controls.brake)
 		steering = float(controls.steering)
 		drifting = bool(controls.drifting)
 		brake_strength = float(controls.brake_strength)
-		physics.step(delta, float(controls.throttle), brake, steering, drifting, brake_strength)
-	else:
-		physics.step(delta, float(throttle), brake, steering, drifting)
+	physics.step(delta, throttle, brake, steering, drifting, brake_strength)
 	control_time += delta
 	_update_pose()
-	_update_visuals(delta, steering, throttle)
+	_update_visuals(delta, steering, throttle > 0.0)
 	_update_skid_feedback()
 	telemetry_updated.emit(physics)
 	physics_advanced.emit(physics, physics.is_braking)
