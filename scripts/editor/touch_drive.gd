@@ -1,7 +1,7 @@
 class_name TouchDrive
 extends Node2D
 
-const PAD_SIZE := Vector2(96, 68)
+const PAD_SIZE := Vector2(110, 80)
 const GAP := 10.0
 
 var left: TouchScreenButton

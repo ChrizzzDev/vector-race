@@ -85,6 +85,7 @@ var gamepad_position := Vector2.ZERO
 var ui_theme: Theme
 var editor_panel: PanelContainer
 var controls_dialog: AcceptDialog
+var editor_top_row: HBoxContainer
 var garage: GaragePanel
 var garage_button: Button
 var vehicle_index := 0
@@ -262,6 +263,7 @@ func _build_ui() -> void:
 	top_column.add_theme_constant_override("separation", 1)
 	editor_panel.add_child(top_column)
 	var top_row := HBoxContainer.new()
+	editor_top_row = top_row
 	top_row.add_theme_constant_override("separation", 8)
 	top_column.add_child(top_row)
 	var title := Label.new()
@@ -599,8 +601,16 @@ func _layout_floating_ui() -> void:
 	var bar_width := minf(520.0 if touch_available else PIECE_BAR_WIDTH, viewport_size.x - EDITOR_MARGIN * 2.0)
 	piece_row.visible = not touch_available
 	compact_piece_row.visible = touch_available
+	for control: Control in editor_top_row.get_children():
+		control.custom_minimum_size.y = 52.0 if touch_available else 0.0
+	for control: Control in zoom_buttons.get_children():
+		control.custom_minimum_size.y = 52.0
+	for button in action_buttons:
+		button.text = button.text.get_slice(" · ", 0) if touch_available else button.text
+	vector_panel.set_touch_layout(touch_available)
+	planning_panel.set_touch_layout(touch_available)
 	var card_width := maxf(52.0, (bar_width - 56.0 - 12.0 * 6.0 - 16.0) / 11.0)
-	var card_height := 46.0 if touch_available else clampf(card_width / 103.0 * 98.0, 72.0, 98.0)
+	var card_height := 56.0 if touch_available else clampf(card_width / 103.0 * 98.0, 72.0, 98.0)
 	if more_pieces_anchor != null:
 		more_pieces_anchor.custom_minimum_size = Vector2(card_width, card_height)
 	for card in piece_buttons:
@@ -676,7 +686,7 @@ func _build_compact_piece_picker() -> void:
 	caption.add_theme_color_override("font_color", UITheme.CYAN)
 	compact_piece_row.add_child(caption)
 	compact_picker = OptionButton.new()
-	compact_picker.custom_minimum_size.y = 46
+	compact_picker.custom_minimum_size.y = 56
 	compact_picker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	compact_piece_row.add_child(compact_picker)
 	for index in [0, 1, 2, 3, 4, 5, 7, 8, 9, 6]:
@@ -695,7 +705,7 @@ func _build_compact_piece_picker() -> void:
 	)
 	var rotate := Button.new()
 	rotate.text = "Girar ↻"
-	rotate.custom_minimum_size = Vector2(100, 46)
+	rotate.custom_minimum_size = Vector2(100, 56)
 	rotate.pressed.connect(_rotate_piece)
 	compact_piece_row.add_child(rotate)
 
@@ -756,6 +766,9 @@ func _transition_panels(outgoing: Control, incoming: Control) -> void:
 	_animate_hud_gauges(incoming == vector_panel)
 	settings_panel.visible = false
 	_set_gamepad_editing(false)
+	var focused := get_viewport().gui_get_focus_owner()
+	if focused != null:
+		focused.release_focus()
 	if incoming == editor_panel:
 		editor_actions.visible = true
 		editor_actions.position = editor_actions_home + Vector2(36, 0)
@@ -1103,7 +1116,7 @@ func _select_vehicle(index: int) -> void:
 
 func _apply_vehicle(index: int) -> void:
 	vehicle_index = index
-	garage_button.text = "Garaje"
+	garage_button.text = "Garaje · " + CarCatalog.NAMES[index]
 	garage_button.tooltip_text = "Carro: %s · G para abrir" % CarCatalog.NAMES[index]
 	race_car.set_vehicle(index)
 	car.set_vehicle(index)

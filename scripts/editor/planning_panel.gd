@@ -17,6 +17,8 @@ var blocks_list: VBoxContainer
 var teacher_notes: Label
 var blocks: Array[Dictionary] = []
 var teacher_mode := false
+var touch_layout := false
+var controls_column: VBoxContainer
 
 func _ready() -> void:
 	super._ready()
@@ -25,8 +27,10 @@ func _ready() -> void:
 	var scroll := ScrollContainer.new()
 	scroll.custom_minimum_size = Vector2(470, 470)
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.follow_focus = true
 	add_child(scroll)
 	var column := VBoxContainer.new()
+	controls_column = column
 	column.add_theme_constant_override("separation", 8)
 	scroll.add_child(column)
 	var heading := Label.new()
@@ -80,6 +84,18 @@ func _ready() -> void:
 	back_button.text = "Volver al editor (Esc)"
 	back_button.pressed.connect(func() -> void: back_requested.emit())
 	column.add_child(back_button)
+
+func set_touch_layout(enabled: bool) -> void:
+	if enabled == touch_layout:
+		return
+	touch_layout = enabled
+	_resize_inputs(controls_column)
+
+func _resize_inputs(parent: Node) -> void:
+	for child in parent.get_children():
+		if child is BaseButton or child is SpinBox:
+			child.custom_minimum_size.y = 44.0 if touch_layout else 0.0
+		_resize_inputs(child)
 
 func present(challenge: PlanningChallenge) -> void:
 	scenario.text = "Desde p₀ = (%.2f, %.2f) · v₀ = (%.2f, %.2f) celdas/s" % [
@@ -182,6 +198,8 @@ func _rebuild_blocks() -> void:
 		delete_button.tooltip_text = "Borrar bloque"
 		delete_button.pressed.connect(_delete_block.bind(index))
 		row.add_child(delete_button)
+	if touch_layout:
+		_resize_inputs(blocks_list)
 
 func _set_kind(selected: int, index: int) -> void:
 	blocks[index].kind = selected

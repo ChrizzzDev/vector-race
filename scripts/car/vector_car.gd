@@ -330,16 +330,18 @@ func _physics_process(delta: float) -> void:
 		return
 	_update_surface_effect(delta)
 	var throttle := Input.get_action_strength("race_accelerate")
-	var brake := Input.is_action_pressed("race_brake")
+	var brake_strength := Input.get_action_strength("race_brake")
+	var brake := brake_strength > 0.0
 	var steering := Input.get_axis("race_left", "race_right")
 	var drifting := Input.is_action_pressed("race_drift")
 	if touch_drive != null and touch_drive.visible:
 		throttle = 1.0 if touch_drive.pressed(touch_drive.accelerate) else throttle
-		brake = brake or touch_drive.pressed(touch_drive.brake)
+		if touch_drive.pressed(touch_drive.brake):
+			brake = true
+			brake_strength = 1.0
 		drifting = drifting or touch_drive.pressed(touch_drive.drift)
 		if touch_drive.pressed(touch_drive.left) or touch_drive.pressed(touch_drive.right):
 			steering = float(int(touch_drive.pressed(touch_drive.right)) - int(touch_drive.pressed(touch_drive.left)))
-	var brake_strength := 1.0
 	if control_query.is_valid():
 		var controls: Dictionary = control_query.call(control_time)
 		throttle = float(controls.throttle)

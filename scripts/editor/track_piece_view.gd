@@ -75,7 +75,7 @@ func _add_width_surface(piece: TrackPieceData) -> void:
 			vertices.append(Vector3(edge.x, STYLED_SURFACE_Y, edge.y))
 		if i > 0:
 			var base := i * 2
-			indices.append_array(PackedInt32Array([base - 2, base - 1, base, base - 1, base + 1, base]))
+			indices.append_array(PackedInt32Array([base - 2, base, base - 1, base - 1, base, base + 1]))
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = vertices

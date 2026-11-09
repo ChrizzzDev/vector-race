@@ -16,6 +16,10 @@ var bonus_label: Label
 var split_label: Label
 var practice_label: Label
 var practice_mode := false
+var teacher_button: Button
+var restart_button: Button
+var start_button: Button
+var exit_button: Button
 
 func _ready() -> void:
 	super._ready()
@@ -73,7 +77,7 @@ func _ready() -> void:
 	chime.data = data
 	medal_sound.stream = chime
 	add_child(medal_sound)
-	var teacher_button := Button.new()
+	teacher_button = Button.new()
 	teacher_button.text = "Modo profesor (Tab)"
 	teacher_button.focus_mode = Control.FOCUS_NONE
 	teacher_button.pressed.connect(toggle_teacher)
@@ -86,22 +90,33 @@ func _ready() -> void:
 	telemetry.add_theme_font_override("font", UITheme.numeric_font())
 	telemetry.add_theme_font_size_override("font_size", 13)
 	teacher_panel.add_child(telemetry)
-	var restart_button := Button.new()
+	restart_button = Button.new()
 	restart_button.text = "Reiniciar intento (R)"
 	restart_button.focus_mode = Control.FOCUS_NONE
 	restart_button.pressed.connect(func() -> void: restart_requested.emit())
-	column.add_child(restart_button)
-	var start_button := Button.new()
+	var restart_row := HBoxContainer.new()
+	restart_row.add_theme_constant_override("separation", 5)
+	column.add_child(restart_row)
+	restart_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	restart_row.add_child(restart_button)
+	start_button = Button.new()
 	start_button.text = "Desde la salida"
 	start_button.focus_mode = Control.FOCUS_NONE
 	start_button.pressed.connect(func() -> void: restart_from_start_requested.emit())
-	column.add_child(start_button)
-	var exit_button := Button.new()
+	restart_row.add_child(start_button)
+	exit_button = Button.new()
 	exit_button.text = "Volver al editor (Esc)"
 	exit_button.focus_mode = Control.FOCUS_NONE
 	exit_button.pressed.connect(func() -> void: exit_requested.emit())
 	column.add_child(exit_button)
 	show_state(CarPhysics.new())
+
+func set_touch_layout(touch: bool) -> void:
+	teacher_button.text = "Modo profesor" if touch else "Modo profesor (Tab)"
+	restart_button.text = "Reiniciar" if touch else "Reiniciar (R)"
+	exit_button.text = "Volver al editor" if touch else "Volver al editor (Esc)"
+	for button in [teacher_button, restart_button, start_button, exit_button]:
+		button.custom_minimum_size.y = 44.0 if touch else 0.0
 
 func toggle_teacher() -> void:
 	teacher_panel.visible = not teacher_panel.visible

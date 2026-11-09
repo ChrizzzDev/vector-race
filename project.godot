@@ -50,12 +50,12 @@ ui_cancel={
 
 race_accelerate={
 "deadzone": 0.22,
-"events": [Object(InputEventKey,"physical_keycode":87), Object(InputEventKey,"physical_keycode":4194320), Object(InputEventJoypadButton,"device":-1,"button_index":0), Object(InputEventJoypadMotion,"device":-1,"axis":5,"axis_value":1.0)]
+"events": [Object(InputEventKey,"physical_keycode":87), Object(InputEventKey,"physical_keycode":4194320), Object(InputEventJoypadMotion,"device":-1,"axis":5,"axis_value":1.0)]
 }
 
 race_brake={
 "deadzone": 0.22,
-"events": [Object(InputEventKey,"physical_keycode":83), Object(InputEventKey,"physical_keycode":4194322), Object(InputEventJoypadButton,"device":-1,"button_index":1), Object(InputEventJoypadMotion,"device":-1,"axis":4,"axis_value":1.0)]
+"events": [Object(InputEventKey,"physical_keycode":83), Object(InputEventKey,"physical_keycode":4194322), Object(InputEventJoypadMotion,"device":-1,"axis":4,"axis_value":1.0)]
 }
 
 race_left={
