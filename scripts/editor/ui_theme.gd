@@ -2,14 +2,13 @@ class_name UITheme
 extends RefCounted
 
 # Cinco colores base para toda la interfaz.
-const BACKGROUND := Color("101525")
-const INK := Color("f4f7ff")
-const CYAN := Color("58e8ff")
-const MAGENTA := Color("ff55ac")
-const GOLD := Color("ffd45b")
+const BACKGROUND := Color("17142d")
+const INK := Color("fff6e7")
+const CYAN := Color("67e9ef")
+const MAGENTA := Color("ff78ac")
+const GOLD := Color("ffcf62")
 
-const BUTTON_RADIUS := 12
-const PANEL_CUT := 16.0
+const BUTTON_RADIUS := 13
 const PANEL_PADDING := 15.0
 const HOVER_DURATION := 0.10
 const BOUNCE_DURATION := 0.18
@@ -18,7 +17,7 @@ const TIMER_FONT_SIZE := 38
 const SMALL_FONT_SIZE := 12
 
 static func panel_color() -> Color:
-	return BACKGROUND.lightened(0.12)
+	return Color("30264a")
 
 static func muted_color() -> Color:
 	return INK.darkened(0.38)
@@ -36,13 +35,26 @@ static func numeric_font() -> SystemFont:
 
 static func make_inset_style() -> StyleBoxFlat:
 	var style := _button_style(BACKGROUND, CYAN.darkened(0.55))
-	style.set_corner_radius_all(0)
+	style.set_corner_radius_all(9)
+	return style
+
+static func make_panel_style(padding: float = PANEL_PADDING) -> StyleBoxFlat:
+	var style := _button_style(panel_color(), Color("7966a5"))
+	style.set_corner_radius_all(17)
+	style.border_width_bottom = 4
+	style.shadow_color = Color(0.06, 0.03, 0.12, 0.55)
+	style.shadow_size = 5
+	style.shadow_offset = Vector2(0, 3)
+	style.content_margin_left = padding
+	style.content_margin_right = padding
+	style.content_margin_top = padding
+	style.content_margin_bottom = padding
 	return style
 
 static func make_theme() -> Theme:
 	var result := Theme.new()
 	var body := SystemFont.new()
-	body.font_names = PackedStringArray(["DejaVu Sans", "Noto Sans", "Arial"])
+	body.font_names = PackedStringArray(["Noto Sans", "DejaVu Sans", "Arial"])
 	var numbers := numeric_font()
 	result.default_font = body
 	result.default_font_size = 15
@@ -61,7 +73,17 @@ static func make_theme() -> Theme:
 	result.set_stylebox("hover", "Button", _button_style(panel_color().lightened(0.12), CYAN))
 	result.set_stylebox("pressed", "Button", _button_style(CYAN, CYAN))
 	result.set_stylebox("disabled", "Button", _button_style(BACKGROUND.lightened(0.1), muted_color()))
-	result.set_stylebox("focus", "Button", StyleBoxEmpty.new())
+	var focus := _button_style(Color.TRANSPARENT, INK)
+	focus.draw_center = false
+	focus.set_border_width_all(3)
+	focus.set_expand_margin_all(3.0)
+	result.set_stylebox("focus", "Button", focus)
+	for type_name in ["PanelContainer", "AcceptDialog", "PopupMenu"]:
+		result.set_stylebox("panel", type_name, make_panel_style())
+	result.set_stylebox("hover", "PopupMenu", _button_style(Color("4c3b6b"), CYAN))
+	result.set_color("font_color", "PopupMenu", INK)
+	result.set_color("font_hover_color", "PopupMenu", INK)
+	result.set_constant("v_separation", "PopupMenu", 10)
 	for state in ["normal", "hover", "pressed", "disabled", "focus"]:
 		result.set_stylebox(state, "OptionButton", result.get_stylebox(state, "Button"))
 	result.set_stylebox("normal", "LineEdit", _button_style(BACKGROUND, CYAN.darkened(0.45)))
@@ -75,6 +97,7 @@ static func _button_style(fill: Color, outline: Color) -> StyleBoxFlat:
 	style.bg_color = fill
 	style.border_color = outline
 	style.set_border_width_all(2)
+	style.border_width_bottom = 4
 	style.set_corner_radius_all(BUTTON_RADIUS)
 	style.content_margin_left = 10
 	style.content_margin_right = 10

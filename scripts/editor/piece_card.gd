@@ -23,16 +23,17 @@ func set_selected_visual(value: bool) -> void:
 
 func _draw() -> void:
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2(size.x / 116.0, size.y / 98.0))
-	var border := UITheme.GOLD if selected_visual else UITheme.CYAN if hovering or has_focus() else UITheme.CYAN.darkened(0.55)
-	var fill := UITheme.BACKGROUND.lightened(0.08 if selected_visual else 0.04)
-	var outline := PackedVector2Array([
-		Vector2(0, 0), Vector2(104, 0), Vector2(116, 12),
-		Vector2(116, 98), Vector2(0, 98)
-	])
-	draw_colored_polygon(outline, fill)
-	var edge := outline.duplicate()
-	edge.append(outline[0])
-	draw_polyline(edge, border, 3.0 if selected_visual else 2.0, true)
+	var border := UITheme.GOLD if selected_visual else UITheme.CYAN if hovering else Color("7966a5")
+	var fill := Color("594478") if selected_visual else UITheme.BACKGROUND.lightened(0.07)
+	var plate := UITheme._button_style(fill, border)
+	plate.set_border_width_all(3)
+	plate.border_width_bottom = 6
+	draw_style_box(plate, Rect2(0, 0, 116, 98))
+	if has_focus():
+		var focus := UITheme._button_style(Color.TRANSPARENT, UITheme.INK)
+		focus.draw_center = false
+		focus.set_border_width_all(4)
+		draw_style_box(focus, Rect2(-3, -3, 122, 104))
 	var font := get_theme_default_font()
 	if hotkey >= 0:
 		draw_string(font, Vector2(9, 19), str(hotkey), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, UITheme.GOLD)

@@ -83,6 +83,10 @@ var gamepad_cursor: Label
 var gamepad_position := Vector2.ZERO
 var ui_theme: Theme
 var editor_panel: PanelContainer
+var controls_dialog: AcceptDialog
+var piece_row: HBoxContainer
+var compact_piece_row: HBoxContainer
+var compact_picker: OptionButton
 var editor_actions: VBoxContainer
 var editor_actions_home := Vector2.ZERO
 var settings_panel: PanelContainer
@@ -248,12 +252,7 @@ func _build_ui() -> void:
 	editor_panel.offset_left = 16.0
 	editor_panel.offset_top = 16.0
 	editor_panel.offset_right = -16.0
-	var bar_padding := StyleBoxEmpty.new()
-	bar_padding.content_margin_left = 10
-	bar_padding.content_margin_right = 10
-	bar_padding.content_margin_top = 7
-	bar_padding.content_margin_bottom = 7
-	editor_panel.add_theme_stylebox_override("panel", bar_padding)
+	editor_panel.add_theme_stylebox_override("panel", UITheme.make_panel_style(9.0))
 	var top_column := VBoxContainer.new()
 	top_column.add_theme_constant_override("separation", 1)
 	editor_panel.add_child(top_column)
@@ -261,14 +260,15 @@ func _build_ui() -> void:
 	top_row.add_theme_constant_override("separation", 8)
 	top_column.add_child(top_row)
 	var title := Label.new()
-	title.text = "PISTA"
+	title.text = "VECTOR RACE"
+	title.add_theme_font_size_override("font_size", 18)
 	title.add_theme_color_override("font_color", UITheme.CYAN)
 	top_row.add_child(title)
 	name_input = LineEdit.new()
 	name_input.text = "mi_pista"
 	name_input.placeholder_text = "Nombre de la pista"
 	name_input.tooltip_text = name_input.text
-	name_input.custom_minimum_size.x = 120
+	name_input.custom_minimum_size.x = 96
 	name_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top_row.add_child(name_input)
 	name_display = Label.new()
@@ -307,6 +307,35 @@ func _build_ui() -> void:
 			_load_user_track()
 	)
 	top_row.add_child(file_menu)
+	var help_button := Button.new()
+	help_button.text = "Controles"
+	help_button.tooltip_text = "Ver atajos (F1)"
+	help_button.pressed.connect(_show_controls)
+	top_row.add_child(help_button)
+	controls_dialog = AcceptDialog.new()
+	controls_dialog.title = "Controles"
+	controls_dialog.ok_button_text = "Listo"
+	controls_dialog.theme = ui_theme
+	controls_dialog.dialog_text = """TECLADO Y RATÓN
+1–9 / 0 · elegir pieza o borrar     R · girar pieza
+Clic · colocar     Clic derecho · borrar
+Rueda · zoom     Alt + arrastrar · mover vista
+Ctrl + S · guardar     Ctrl + O · cargar mi pista
+F5 · conducir     F6 · planear     F3 · diagnóstico
+En carrera: WASD o flechas · conducir     Espacio · derrapar
+R · reiniciar     Mantén R · desde salida     Tab · profesor     Esc · salir
+
+MANDO (NOMBRES TIPO XBOX)
+Cruceta y A · menús     View/Select · cursor de pista
+Cursor: palanca · mover     A · colocar     X · borrar     Y · girar
+LB/RB · cambiar pieza     View/Select · volver a menús
+En carrera: RT / LT · acelerar y frenar     Palanca · girar
+LB · derrapar     X · reiniciar (mantén para salida)     Y · profesor     B · salir
+
+TÁCTIL
+Toca la pista para editar, arrastra para mover la vista y usa +/− para el zoom.
+En carrera, puedes sostener dirección y acelerador a la vez."""
+	add_child(controls_dialog)
 	preset_select = OptionButton.new()
 	preset_select.custom_minimum_size.x = 160
 	top_row.add_child(preset_select)
@@ -361,11 +390,12 @@ func _build_ui() -> void:
 	shake_mode_select.item_selected.connect(func(index: int) -> void: ShakeService.set_mode(index))
 	settings_column.add_child(shake_mode_select)
 	editor_actions = VBoxContainer.new()
+	editor_actions.theme = ui_theme
 	editor_actions.add_theme_constant_override("separation", 9)
 	layer.add_child(editor_actions)
 	_add_editor_action("Probar recorrido", UITheme.CYAN, _preview_route)
-	_add_editor_action("Conducir directo", UITheme.GOLD, _start_direct_drive)
-	_add_editor_action("Planear y conducir", UITheme.MAGENTA, _start_planning)
+	_add_editor_action("Conducir directo · F5", UITheme.GOLD, _start_direct_drive)
+	_add_editor_action("Planear y conducir · F6", UITheme.MAGENTA, _start_planning)
 	_show_validation()
 	vector_panel = VectorPanel.new()
 	vector_panel.theme = ui_theme
@@ -500,7 +530,7 @@ func _build_ui() -> void:
 
 func _add_editor_action(title: String, accent: Color, action: Callable) -> void:
 	var wrapper := Control.new()
-	wrapper.custom_minimum_size = Vector2(246, 52)
+	wrapper.custom_minimum_size = Vector2(246, 54)
 	editor_actions.add_child(wrapper)
 	var button := Button.new()
 	button.text = title
@@ -508,15 +538,16 @@ func _add_editor_action(title: String, accent: Color, action: Callable) -> void:
 	wrapper.add_child(button)
 	button.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	for state in ["normal", "hover", "pressed", "disabled"]:
-		var style := UITheme._button_style(UITheme.panel_color().lerp(accent, 0.58), accent)
+		var style := UITheme._button_style(UITheme.panel_color().lerp(accent, 0.25), accent)
 		if state == "hover":
-			style.bg_color = UITheme.panel_color().lerp(accent, 0.76)
+			style.bg_color = UITheme.panel_color().lerp(accent, 0.38)
 		elif state == "pressed":
 			style.bg_color = accent
 		elif state == "disabled":
 			style.bg_color = UITheme.BACKGROUND.lightened(0.08)
 			style.border_color = UITheme.muted_color().darkened(0.35)
 		button.add_theme_stylebox_override(state, style)
+	button.add_theme_font_size_override("font_size", 17)
 	button.add_theme_color_override("font_color", UITheme.INK)
 	button.add_theme_color_override("font_hover_color", UITheme.INK)
 	button.add_theme_color_override("font_disabled_color", UITheme.muted_color())
@@ -551,9 +582,11 @@ func _layout_floating_ui() -> void:
 	editor_actions.offset_bottom = -160.0
 	editor_actions.offset_top = editor_actions.offset_bottom - 174.0
 	editor_actions_home = editor_actions.position
-	var bar_width := minf(PIECE_BAR_WIDTH, viewport_size.x - EDITOR_MARGIN * 2.0)
-	var card_width := (bar_width - 56.0 - 12.0 * 6.0 - 16.0) / 11.0
-	var card_height := clampf(card_width / 103.0 * 98.0, 72.0, 98.0)
+	var bar_width := minf(520.0 if touch_available else PIECE_BAR_WIDTH, viewport_size.x - EDITOR_MARGIN * 2.0)
+	piece_row.visible = not touch_available
+	compact_piece_row.visible = touch_available
+	var card_width := maxf(52.0, (bar_width - 56.0 - 12.0 * 6.0 - 16.0) / 11.0)
+	var card_height := 46.0 if touch_available else clampf(card_width / 103.0 * 98.0, 72.0, 98.0)
 	if more_pieces_anchor != null:
 		more_pieces_anchor.custom_minimum_size = Vector2(card_width, card_height)
 	for card in piece_buttons:
@@ -580,9 +613,10 @@ func _build_piece_bar(layer: CanvasLayer) -> void:
 	bottom_bar = CutPanel.new()
 	bottom_bar.theme = ui_theme
 	layer.add_child(bottom_bar)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 6)
-	bottom_bar.add_child(row)
+	piece_row = HBoxContainer.new()
+	piece_row.add_theme_constant_override("separation", 6)
+	bottom_bar.add_child(piece_row)
+	_build_compact_piece_picker()
 	for i in [0, 1, 2, 3, 4, 5, 7, 8, 9, 6]:
 		if i == 3:
 			var s_card := PieceCard.new()
@@ -591,14 +625,14 @@ func _build_piece_bar(layer: CanvasLayer) -> void:
 			s_card.title = "Curva S"
 			s_card.tooltip_text = "Curva en S"
 			s_card.pressed.connect(_select_extra_piece.bind(TrackPieceData.Kind.S_CURVE))
-			row.add_child(s_card)
+			piece_row.add_child(s_card)
 			piece_buttons.append(s_card)
 		if i in [7, 6]:
 			var separator := ColorRect.new()
 			separator.color = UITheme.CYAN.darkened(0.5)
 			separator.custom_minimum_size.x = 8.0
 			separator.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			row.add_child(separator)
+			piece_row.add_child(separator)
 			piece_separators.append(separator)
 		var card := PieceCard.new()
 		card.piece_kind = i if i <= TrackPieceData.Kind.FINISH else -2 if i == 5 else -1 if i == 6 else -(i - 4)
@@ -610,14 +644,46 @@ func _build_piece_bar(layer: CanvasLayer) -> void:
 			more_pieces_anchor = Control.new()
 			more_pieces_anchor.custom_minimum_size = Vector2(103, 98)
 			more_pieces_anchor.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			row.add_child(more_pieces_anchor)
+			piece_row.add_child(more_pieces_anchor)
 			card.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 			more_pieces_anchor.add_child(card)
 			_build_straight_variant_menu(card)
 		else:
-			row.add_child(card)
+			piece_row.add_child(card)
 		card.custom_minimum_size = Vector2(103, 98)
 		piece_buttons.append(card)
+
+func _build_compact_piece_picker() -> void:
+	compact_piece_row = HBoxContainer.new()
+	compact_piece_row.add_theme_constant_override("separation", 12)
+	bottom_bar.add_child(compact_piece_row)
+	var caption := Label.new()
+	caption.text = "PIEZA"
+	caption.add_theme_color_override("font_color", UITheme.CYAN)
+	compact_piece_row.add_child(caption)
+	compact_picker = OptionButton.new()
+	compact_picker.custom_minimum_size.y = 46
+	compact_picker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	compact_piece_row.add_child(compact_picker)
+	for index in [0, 1, 2, 3, 4, 5, 7, 8, 9, 6]:
+		compact_picker.add_item(PIECE_NAMES[index], index)
+	compact_picker.add_separator()
+	compact_picker.add_item("Curva en S", 100)
+	compact_picker.add_item("Recta larga", 101)
+	compact_picker.add_item("Recta ancha", 102)
+	compact_picker.add_item("Transición de ancho", 103)
+	compact_picker.item_selected.connect(func(index: int) -> void:
+		var id := compact_picker.get_item_id(index)
+		if id < 100:
+			_on_piece_selected(id)
+		else:
+			_select_extra_piece([TrackPieceData.Kind.S_CURVE, TrackPieceData.Kind.LONG_STRAIGHT, TrackPieceData.Kind.WIDE_STRAIGHT, TrackPieceData.Kind.WIDTH_TRANSITION][id - 100])
+	)
+	var rotate := Button.new()
+	rotate.text = "Girar ↻"
+	rotate.custom_minimum_size = Vector2(100, 46)
+	rotate.pressed.connect(_rotate_piece)
+	compact_piece_row.add_child(rotate)
 
 func _build_straight_variant_menu(card: PieceCard) -> void:
 	more_pieces_menu = MenuButton.new()
@@ -736,6 +802,14 @@ func _install_button_motion(root: Node) -> void:
 
 func _update_piece_buttons() -> void:
 	var selected_index := _selected_toolbar_index()
+	var compact_id := selected_index
+	match selected_kind:
+		TrackPieceData.Kind.LONG_STRAIGHT: compact_id = 101
+		TrackPieceData.Kind.WIDE_STRAIGHT: compact_id = 102
+		TrackPieceData.Kind.WIDTH_TRANSITION: compact_id = 103
+	var compact_index := compact_picker.get_item_index(compact_id)
+	if compact_index >= 0:
+		compact_picker.select(compact_index)
 	for i in range(piece_buttons.size()):
 		var animation := piece_buttons[i].get_node_or_null("ButtonMotion") as ButtonMotion
 		if animation != null:
@@ -991,6 +1065,9 @@ func _input(event: InputEvent) -> void:
 		return
 	get_viewport().set_input_as_handled()
 
+func _show_controls() -> void:
+	controls_dialog.popup_centered()
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and event.keycode == KEY_F3 and not event.echo:
 		debug_overlay.visible = not debug_overlay.visible
@@ -1045,6 +1122,21 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		elif event.keycode == KEY_0:
 			_on_piece_selected(6)
+			get_viewport().set_input_as_handled()
+		elif event.ctrl_pressed and event.keycode == KEY_S:
+			_save_track()
+			get_viewport().set_input_as_handled()
+		elif event.ctrl_pressed and event.keycode == KEY_O:
+			_load_user_track()
+			get_viewport().set_input_as_handled()
+		elif event.keycode == KEY_F1:
+			_show_controls()
+			get_viewport().set_input_as_handled()
+		elif event.keycode == KEY_F5:
+			_start_direct_drive()
+			get_viewport().set_input_as_handled()
+		elif event.keycode == KEY_F6:
+			_start_planning()
 			get_viewport().set_input_as_handled()
 	if event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
 		_edit_cell(_screen_cell(event.position), event.button_index == MOUSE_BUTTON_RIGHT)
