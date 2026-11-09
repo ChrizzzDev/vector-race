@@ -50,7 +50,10 @@ func _build_sky() -> void:
 	var atmosphere := Environment.new()
 	atmosphere.background_mode = Environment.BG_SKY
 	atmosphere.sky = sky
-	atmosphere.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	# La luz de relleno mantiene legibles los materiales bajo el cielo nocturno.
+	atmosphere.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	atmosphere.ambient_light_color = Color("e2e9ff")
+	atmosphere.ambient_light_energy = 0.55
 	atmosphere.fog_enabled = true
 	atmosphere.fog_light_color = Color("211c48")
 	atmosphere.fog_density = 0.005
