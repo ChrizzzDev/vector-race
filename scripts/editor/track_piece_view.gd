@@ -3,6 +3,22 @@ extends Node3D
 
 const STYLED_SURFACE_Y := 0.032
 const MARK_Y := 0.043
+const KERB_RED := Color("e95360")
+const PAINT_CREAM := Color("fff0d3")
+
+static var asphalt_material := _make_asphalt()
+static var kit_base_material := _make_kit_base()
+
+static func _make_asphalt() -> ShaderMaterial:
+	var material := ShaderMaterial.new()
+	material.shader = preload("res://scripts/editor/asphalt.gdshader")
+	return material
+
+static func _make_kit_base() -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.albedo_color = TrackCellSlab.ROADSIDE_TOP
+	material.roughness = 1.0
+	return material
 
 var body: Node3D
 
@@ -21,6 +37,8 @@ func setup(piece: TrackPieceData, ghost: bool = false) -> void:
 		model.position = TrackKitAlignment.model_position(piece)
 		model.rotation.y = TrackKitAlignment.model_yaw(piece)
 		body.add_child(model)
+		if scene == TrackPieceData.default_visual_scene(piece.kind):
+			_apply_kit_base(model)
 	_add_width_surface(piece)
 	if piece.kind == TrackPieceData.Kind.FINISH:
 		_add_finish_marks(piece.curve())
@@ -30,6 +48,12 @@ func setup(piece: TrackPieceData, ghost: bool = false) -> void:
 		ghost_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		ghost_material.albedo_color = Color(0.35, 0.95, 1.0, 0.45)
 		_tint_ghost(body, ghost_material)
+
+func _apply_kit_base(node: Node) -> void:
+	if node is MeshInstance3D:
+		node.material_override = kit_base_material
+	for child in node.get_children():
+		_apply_kit_base(child)
 
 func _add_width_surface(piece: TrackPieceData) -> void:
 	var path := _visual_path(piece)
@@ -55,15 +79,16 @@ func _add_width_surface(piece: TrackPieceData) -> void:
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = vertices
+	var normals := PackedVector3Array()
+	normals.resize(vertices.size())
+	normals.fill(Vector3.UP)
+	arrays[Mesh.ARRAY_NORMAL] = normals
 	arrays[Mesh.ARRAY_INDEX] = indices
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	var view := MeshInstance3D.new()
 	view.mesh = mesh
-	var material := StandardMaterial3D.new()
-	material.albedo_color = Color("171b20")
-	material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	view.material_override = material
+	view.material_override = asphalt_material
 	body.add_child(view)
 	_add_width_marks(piece)
 
@@ -72,19 +97,20 @@ func _add_width_marks(piece: TrackPieceData) -> void:
 	var length := path.get_baked_length()
 	var mesh := ImmediateMesh.new()
 	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
-	for i in range(8):
-		var start_fraction := float(i) / 8.0
-		var end_fraction := float(i + 1) / 8.0
+	var kerb_count := maxi(2, 2 * roundi(length / 0.32))
+	for i in range(kerb_count):
+		var start_fraction := float(i) / float(kerb_count)
+		var end_fraction := float(i + 1) / float(kerb_count)
 		var segment_start := path.sample_baked(length * start_fraction)
 		var segment_finish := path.sample_baked(length * end_fraction)
 		var normal := (segment_finish - segment_start).normalized().orthogonal()
 		var start_width := piece.half_widths_at(start_fraction)
 		var end_width := piece.half_widths_at(end_fraction)
-		var color := Color("e13a3a") if i % 2 == 0 else Color("f5f0df")
+		var color := KERB_RED if i % 2 == 0 else PAINT_CREAM
 		_add_mark_segment(mesh, segment_start + normal * (start_width.x - 0.04), segment_finish + normal * (end_width.x - 0.04), 0.035, color)
 		_add_mark_segment(mesh, segment_start - normal * (start_width.y - 0.04), segment_finish - normal * (end_width.y - 0.04), 0.035, color)
 		if i % 2 == 0:
-			_add_mark_segment(mesh, segment_start.lerp(segment_finish, 0.15), segment_start.lerp(segment_finish, 0.85), 0.012, Color("f5f0df"))
+			_add_mark_segment(mesh, segment_start.lerp(segment_finish, 0.15), segment_start.lerp(segment_finish, 0.85), 0.012, PAINT_CREAM)
 	if piece.kind == TrackPieceData.Kind.START:
 		var middle := path.sample_baked(length * 0.5)
 		var forward := (path.get_point_position(path.point_count - 1) - path.get_point_position(0)).normalized()
@@ -132,7 +158,7 @@ func _add_finish_marks(path: Curve2D) -> void:
 	for row in range(2):
 		for column in range(8):
 				var center := finish - tangent * (0.10 + row * 0.12) + normal * (-TrackPieceData.ROAD_HALF_WIDTH + tile_width * (column + 0.5))
-				var color := Color("f7f6ee") if (row + column) % 2 == 0 else Color("1a2030")
+				var color := PAINT_CREAM if (row + column) % 2 == 0 else Color("1a2030")
 				_add_mark_segment(mesh, center - tangent * 0.06, center + tangent * 0.06, tile_width * 0.5, color)
 	mesh.surface_end()
 	var marks := MeshInstance3D.new()
