@@ -266,11 +266,8 @@ func _build_ui() -> void:
 	editor_top_row = top_row
 	top_row.add_theme_constant_override("separation", 8)
 	top_column.add_child(top_row)
-	var title := Label.new()
-	title.text = "VECTOR RACE"
-	title.add_theme_font_size_override("font_size", 18)
-	title.add_theme_color_override("font_color", UITheme.CYAN)
-	top_row.add_child(title)
+	var wordmark := UITheme.badge("VECTOR RACE", UITheme.GOLD, 21)
+	top_row.add_child(wordmark)
 	name_input = LineEdit.new()
 	name_input.text = "mi_pista"
 	name_input.placeholder_text = "Nombre de la pista"
@@ -281,6 +278,7 @@ func _build_ui() -> void:
 	name_display = Label.new()
 	name_display.text = name_input.text
 	name_display.clip_text = true
+	name_display.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	name_display.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	name_display.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	name_input.add_child(name_display)
@@ -304,6 +302,7 @@ func _build_ui() -> void:
 	)
 	var file_menu := MenuButton.new()
 	file_menu.text = "Archivo ▾"
+	file_menu.flat = false
 	file_menu.focus_mode = Control.FOCUS_ALL
 	file_menu.get_popup().add_item("Guardar .tres", 0)
 	file_menu.get_popup().add_item("Cargar mi pista", 1)
@@ -320,6 +319,7 @@ func _build_ui() -> void:
 	help_button.pressed.connect(_show_controls)
 	top_row.add_child(help_button)
 	garage_button = Button.new()
+	UITheme.accent_button(garage_button, UITheme.LILAC)
 	garage_button.pressed.connect(_open_garage)
 	top_row.add_child(garage_button)
 	controls_dialog = AcceptDialog.new()
@@ -351,6 +351,7 @@ En carrera, puedes sostener dirección y acelerador a la vez."""
 	top_row.add_child(preset_select)
 	var preset_button := Button.new()
 	preset_button.text = "Cargar"
+	UITheme.accent_button(preset_button, UITheme.BLUE)
 	preset_button.pressed.connect(_load_preset)
 	top_row.add_child(preset_button)
 	var settings_button := Button.new()
@@ -379,7 +380,7 @@ En carrera, puedes sostener dirección y acelerador a la vez."""
 	status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	status_label.custom_minimum_size.y = 20
-	status_label.add_theme_font_size_override("font_size", 12)
+	status_label.add_theme_font_size_override("font_size", 13)
 	top_column.add_child(status_label)
 	settings_panel = CutPanel.new()
 	settings_panel.theme = ui_theme
@@ -391,6 +392,7 @@ En carrera, puedes sostener dirección y acelerador a la vez."""
 	settings_panel.add_child(settings_column)
 	var motion_label := Label.new()
 	motion_label.text = "Vibración de cámara"
+	settings_column.add_child(UITheme.badge("AJUSTES", UITheme.GOLD))
 	settings_column.add_child(motion_label)
 	shake_mode_select = OptionButton.new()
 	shake_mode_select.add_item("Normal", ShakeService.Mode.NORMAL)
@@ -403,9 +405,9 @@ En carrera, puedes sostener dirección y acelerador a la vez."""
 	editor_actions.theme = ui_theme
 	editor_actions.add_theme_constant_override("separation", 9)
 	layer.add_child(editor_actions)
-	_add_editor_action("Probar recorrido", UITheme.CYAN, _preview_route)
-	_add_editor_action("Conducir directo · F5", UITheme.GOLD, _start_direct_drive)
-	_add_editor_action("Planear y conducir · F6", UITheme.MAGENTA, _start_planning)
+	_add_editor_action("Probar recorrido", UITheme.BLUE, _preview_route)
+	_add_editor_action("Conducir directo · F5", UITheme.LIME, _start_direct_drive)
+	_add_editor_action("Planear y conducir · F6", UITheme.LILAC, _start_planning)
 	_show_validation()
 	vector_panel = VectorPanel.new()
 	vector_panel.theme = ui_theme
@@ -481,6 +483,9 @@ En carrera, puedes sostener dirección y acelerador a la vez."""
 	layer.add_child(invalid_message)
 	prediction_error_label = Label.new()
 	prediction_error_label.theme = ui_theme
+	prediction_error_label.add_theme_font_override("font", UITheme.DISPLAY_FONT)
+	prediction_error_label.add_theme_color_override("font_outline_color", UITheme.OUTLINE)
+	prediction_error_label.add_theme_constant_override("outline_size", 9)
 	prediction_error_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	prediction_error_label.anchor_right = 1.0
 	prediction_error_label.offset_left = 16.0
@@ -494,6 +499,9 @@ En carrera, puedes sostener dirección y acelerador a la vez."""
 	layer.add_child(prediction_error_label)
 	fall_label = Label.new()
 	fall_label.theme = ui_theme
+	fall_label.add_theme_font_override("font", UITheme.DISPLAY_FONT)
+	fall_label.add_theme_color_override("font_outline_color", UITheme.OUTLINE)
+	fall_label.add_theme_constant_override("outline_size", 9)
 	fall_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	fall_label.add_theme_color_override("font_color", UITheme.MAGENTA)
 	fall_label.add_theme_font_size_override("font_size", 48)
@@ -508,6 +516,9 @@ En carrera, puedes sostener dirección y acelerador a la vez."""
 	layer.add_child(fall_label)
 	finish_label = Label.new()
 	finish_label.theme = ui_theme
+	finish_label.add_theme_font_override("font", UITheme.DISPLAY_FONT)
+	finish_label.add_theme_color_override("font_outline_color", UITheme.OUTLINE)
+	finish_label.add_theme_constant_override("outline_size", 9)
 	finish_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	finish_label.add_theme_color_override("font_color", UITheme.GOLD)
 	finish_label.add_theme_font_size_override("font_size", 58)
@@ -522,6 +533,9 @@ En carrera, puedes sostener dirección y acelerador a la vez."""
 	layer.add_child(finish_label)
 	near_miss_label = Label.new()
 	near_miss_label.theme = ui_theme
+	near_miss_label.add_theme_font_override("font", UITheme.DISPLAY_FONT)
+	near_miss_label.add_theme_color_override("font_outline_color", UITheme.OUTLINE)
+	near_miss_label.add_theme_constant_override("outline_size", 9)
 	near_miss_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	near_miss_label.add_theme_color_override("font_color", UITheme.CYAN)
 	near_miss_label.add_theme_font_size_override("font_size", 19)
@@ -553,20 +567,8 @@ func _add_editor_action(title: String, accent: Color, action: Callable) -> void:
 	button.pressed.connect(action)
 	wrapper.add_child(button)
 	button.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	for state in ["normal", "hover", "pressed", "disabled"]:
-		var style := UITheme._button_style(UITheme.panel_color().lerp(accent, 0.25), accent)
-		if state == "hover":
-			style.bg_color = UITheme.panel_color().lerp(accent, 0.38)
-		elif state == "pressed":
-			style.bg_color = accent
-		elif state == "disabled":
-			style.bg_color = UITheme.BACKGROUND.lightened(0.08)
-			style.border_color = UITheme.muted_color().darkened(0.35)
-		button.add_theme_stylebox_override(state, style)
-	button.add_theme_font_size_override("font_size", 17)
-	button.add_theme_color_override("font_color", UITheme.INK)
-	button.add_theme_color_override("font_hover_color", UITheme.INK)
-	button.add_theme_color_override("font_disabled_color", UITheme.muted_color())
+	UITheme.accent_button(button, accent)
+	button.add_theme_font_size_override("font_size", 20)
 	var blocker := ColorRect.new()
 	blocker.color = Color.TRANSPARENT
 	blocker.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -603,6 +605,9 @@ func _layout_floating_ui() -> void:
 	compact_piece_row.visible = touch_available
 	for control: Control in editor_top_row.get_children():
 		control.custom_minimum_size.y = 52.0 if touch_available else 0.0
+		if control is Button:
+			control.add_theme_font_size_override("font_size", 17 if touch_available else 15)
+	status_label.add_theme_font_size_override("font_size", 15 if touch_available else 13)
 	for control: Control in zoom_buttons.get_children():
 		control.custom_minimum_size.y = 52.0
 	for button in action_buttons:
@@ -653,7 +658,7 @@ func _build_piece_bar(layer: CanvasLayer) -> void:
 			piece_buttons.append(s_card)
 		if i in [7, 6]:
 			var separator := ColorRect.new()
-			separator.color = UITheme.CYAN.darkened(0.5)
+			separator.color = Color("7758a7")
 			separator.custom_minimum_size.x = 8.0
 			separator.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			piece_row.add_child(separator)
@@ -681,12 +686,10 @@ func _build_compact_piece_picker() -> void:
 	compact_piece_row = HBoxContainer.new()
 	compact_piece_row.add_theme_constant_override("separation", 12)
 	bottom_bar.add_child(compact_piece_row)
-	var caption := Label.new()
-	caption.text = "PIEZA"
-	caption.add_theme_color_override("font_color", UITheme.CYAN)
-	compact_piece_row.add_child(caption)
+	compact_piece_row.add_child(UITheme.badge("PIEZA", UITheme.GOLD, 17))
 	compact_picker = OptionButton.new()
 	compact_picker.custom_minimum_size.y = 56
+	compact_picker.add_theme_font_size_override("font_size", 20)
 	compact_picker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	compact_piece_row.add_child(compact_picker)
 	for index in [0, 1, 2, 3, 4, 5, 7, 8, 9, 6]:
@@ -705,6 +708,7 @@ func _build_compact_piece_picker() -> void:
 	)
 	var rotate := Button.new()
 	rotate.text = "Girar ↻"
+	rotate.add_theme_font_size_override("font_size", 20)
 	rotate.custom_minimum_size = Vector2(100, 56)
 	rotate.pressed.connect(_rotate_piece)
 	compact_piece_row.add_child(rotate)

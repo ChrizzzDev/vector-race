@@ -27,6 +27,7 @@ func _ready() -> void:
 	controls_column = VBoxContainer.new()
 	controls_column.add_theme_constant_override("separation", 8)
 	add_child(controls_column)
+	controls_column.add_child(UITheme.badge("PLAN DE CARRERA", UITheme.LILAC, 23))
 	var scroll := ScrollContainer.new()
 	scroll.custom_minimum_size = Vector2(470, 420)
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -36,15 +37,13 @@ func _ready() -> void:
 	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	column.add_theme_constant_override("separation", 8)
 	scroll.add_child(column)
-	var heading := Label.new()
-	heading.text = "VECTOR RACE · PLANEACIÓN"
-	heading.add_theme_color_override("font_color", UITheme.CYAN)
-	column.add_child(heading)
 	scenario = Label.new()
 	scenario.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	column.add_child(scenario)
 	var timeline_title := Label.new()
-	timeline_title.text = "LÍNEA DE TIEMPO · controles en orden"
+	timeline_title.text = "LÍNEA DE TIEMPO"
+	timeline_title.add_theme_font_override("font", UITheme.DISPLAY_FONT)
+	timeline_title.add_theme_font_size_override("font_size", 18)
 	timeline_title.add_theme_color_override("font_color", UITheme.GOLD)
 	column.add_child(timeline_title)
 	blocks_list = VBoxContainer.new()
@@ -57,9 +56,11 @@ func _ready() -> void:
 		var add_button := Button.new()
 		add_button.text = entry[0]
 		add_button.pressed.connect(_add_block.bind(entry[1]))
+		add_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		add_row.add_child(add_button)
 	var auto_brake_button := Button.new()
 	auto_brake_button.text = "Auto-frenar · proponer instante"
+	UITheme.accent_button(auto_brake_button, UITheme.GOLD)
 	auto_brake_button.pressed.connect(func() -> void: auto_brake_requested.emit())
 	column.add_child(auto_brake_button)
 	result_label = Label.new()
@@ -88,6 +89,7 @@ func _ready() -> void:
 	footer.add_child(back_button)
 	drive_button = Button.new()
 	drive_button.text = "Conducir con mi plan"
+	UITheme.accent_button(drive_button, UITheme.LIME)
 	drive_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	drive_button.pressed.connect(func() -> void: drive_requested.emit())
 	footer.add_child(drive_button)

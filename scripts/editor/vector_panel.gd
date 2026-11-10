@@ -28,10 +28,7 @@ func _ready() -> void:
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 8)
 	add_child(column)
-	var heading := Label.new()
-	heading.text = "VECTOR RACE · CARRERA"
-	heading.add_theme_color_override("font_color", UITheme.CYAN)
-	column.add_child(heading)
+	column.add_child(UITheme.badge("EN CARRERA", UITheme.GOLD, 25))
 	practice_label = Label.new()
 	practice_label.text = "PRÁCTICA · sin medallas · reinicia desde salida"
 	practice_label.add_theme_color_override("font_color", UITheme.MAGENTA)
@@ -40,7 +37,11 @@ func _ready() -> void:
 	column.add_child(practice_label)
 	timer_label = Label.new()
 	timer_label.text = "00:00.00"
-	timer_label.add_theme_font_override("font", UITheme.numeric_font())
+	timer_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	timer_label.add_theme_font_override("font", UITheme.DISPLAY_FONT)
+	timer_label.add_theme_stylebox_override("normal", UITheme.make_inset_style())
+	timer_label.add_theme_color_override("font_outline_color", UITheme.OUTLINE)
+	timer_label.add_theme_constant_override("outline_size", 8)
 	timer_label.add_theme_font_size_override("font_size", UITheme.TIMER_FONT_SIZE)
 	timer_label.add_theme_color_override("font_color", UITheme.GOLD)
 	column.add_child(timer_label)
@@ -55,12 +56,17 @@ func _ready() -> void:
 	column.add_child(split_label)
 	var medals_grid := GridContainer.new()
 	medals_grid.columns = 2
+	medals_grid.add_theme_constant_override("h_separation", 5)
+	medals_grid.add_theme_constant_override("v_separation", 4)
 	column.add_child(medals_grid)
 	for title in ["◆ TIEMPO", "◆ PISTA", "◆ FRENADA", "◆ VELOCIDAD"]:
 		var icon := Label.new()
 		icon.text = title
-		icon.custom_minimum_size.x = 145
-		icon.add_theme_color_override("font_color", UITheme.muted_color())
+		icon.custom_minimum_size = Vector2(145, 24)
+		icon.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		icon.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		icon.add_theme_font_override("font", UITheme.DISPLAY_FONT)
+		_style_medal(icon, false)
 		medals_grid.add_child(icon)
 		icon.resized.connect(func() -> void: icon.pivot_offset = icon.size * 0.5)
 		medal_icons.append(icon)
@@ -106,6 +112,7 @@ func _ready() -> void:
 	restart_row.add_child(start_button)
 	exit_button = Button.new()
 	exit_button.text = "Volver al editor (Esc)"
+	UITheme.accent_button(exit_button, UITheme.CORAL)
 	exit_button.focus_mode = Control.FOCUS_NONE
 	exit_button.pressed.connect(func() -> void: exit_requested.emit())
 	column.add_child(exit_button)
@@ -193,7 +200,7 @@ func _set_medal(index: int, lit: bool) -> void:
 		return
 	medal_lit[index] = lit
 	var icon := medal_icons[index]
-	icon.add_theme_color_override("font_color", UITheme.GOLD if lit else UITheme.muted_color())
+	_style_medal(icon, lit)
 	if lit:
 		icon.scale = Vector2.ONE * 1.28
 		create_tween().tween_property(icon, "scale", Vector2.ONE, UITheme.BOUNCE_DURATION).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
@@ -214,6 +221,15 @@ func _set_medal(index: int, lit: bool) -> void:
 			tween.chain().tween_callback(spark.queue_free)
 	else:
 		icon.scale = Vector2.ONE
+
+func _style_medal(icon: Label, lit: bool) -> void:
+	var chip := UITheme.button_plate(UITheme.GOLD if lit else UITheme.BACKGROUND)
+	chip.set_corner_radius_all(9)
+	chip.border_width_bottom = 4
+	chip.content_margin_top = 3.0
+	chip.content_margin_bottom = 5.0
+	icon.add_theme_stylebox_override("normal", chip)
+	icon.add_theme_color_override("font_color", UITheme.OUTLINE if lit else UITheme.muted_color())
 
 func _play_medal_chime(combo: int) -> void:
 	var player := AudioStreamPlayer.new()

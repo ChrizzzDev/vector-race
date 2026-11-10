@@ -11,11 +11,11 @@ var brake: TouchScreenButton
 var drift: TouchScreenButton
 
 func _ready() -> void:
-	left = _add_pad("◀", UITheme.CYAN)
-	right = _add_pad("▶", UITheme.CYAN)
-	accelerate = _add_pad("Acelerar", UITheme.GOLD)
-	brake = _add_pad("Freno", UITheme.MAGENTA)
-	drift = _add_pad("Derrape", UITheme.CYAN)
+	left = _add_pad("◀", UITheme.BLUE)
+	right = _add_pad("▶", UITheme.BLUE)
+	accelerate = _add_pad("Acelerar", UITheme.LIME)
+	brake = _add_pad("Freno", UITheme.CORAL)
+	drift = _add_pad("Derrape", UITheme.LILAC)
 	get_viewport().size_changed.connect(_layout)
 	_layout()
 	hide()
@@ -49,8 +49,8 @@ func _add_pad(title: String, accent: Color) -> TouchScreenButton:
 	plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	plate.position = -PAD_SIZE * 0.5
 	plate.size = PAD_SIZE
-	var resting := UITheme._button_style(UITheme.BACKGROUND.lerp(accent, 0.22), accent)
-	var held := UITheme._button_style(accent, UITheme.INK)
+	var resting := UITheme.button_plate(accent)
+	var held := UITheme.button_plate(accent.darkened(0.14), true)
 	plate.add_theme_stylebox_override("panel", resting)
 	pad.add_child(plate)
 	var label := Label.new()
@@ -58,16 +58,15 @@ func _add_pad(title: String, accent: Color) -> TouchScreenButton:
 	label.text = title
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	label.add_theme_color_override("font_color", UITheme.INK)
-	label.add_theme_font_size_override("font_size", 18)
+	label.add_theme_color_override("font_color", UITheme.OUTLINE)
+	label.add_theme_font_override("font", UITheme.DISPLAY_FONT)
+	label.add_theme_font_size_override("font_size", 24)
 	plate.add_child(label)
 	label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	pad.pressed.connect(func() -> void:
 		plate.add_theme_stylebox_override("panel", held)
-		label.add_theme_color_override("font_color", UITheme.BACKGROUND)
 	)
 	pad.released.connect(func() -> void:
 		plate.add_theme_stylebox_override("panel", resting)
-		label.add_theme_color_override("font_color", UITheme.INK)
 	)
 	return pad

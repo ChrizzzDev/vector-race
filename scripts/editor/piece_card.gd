@@ -23,38 +23,42 @@ func set_selected_visual(value: bool) -> void:
 
 func _draw() -> void:
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2(size.x / 116.0, size.y / 98.0))
-	var border := UITheme.GOLD if selected_visual else UITheme.CYAN if hovering else Color("7966a5")
-	var fill := Color("594478") if selected_visual else UITheme.BACKGROUND.lightened(0.07)
-	var plate := UITheme._button_style(fill, border)
-	plate.set_border_width_all(3)
-	plate.border_width_bottom = 6
+	var fill := UITheme.NEUTRAL
+	if piece_kind <= -3:
+		fill = UITheme.BLUE if piece_kind == -3 else UITheme.LILAC if piece_kind == -4 else UITheme.PAPER
+	elif piece_kind < 0:
+		fill = UITheme.CORAL if piece_kind == -1 else UITheme.LILAC
+	if selected_visual:
+		fill = UITheme.GOLD
+	elif hovering:
+		fill = fill.lightened(0.28)
+	var plate := UITheme.button_plate(fill)
+	plate.border_width_bottom = 8
 	draw_style_box(plate, Rect2(0, 0, 116, 98))
 	if has_focus():
-		var focus := UITheme._button_style(Color.TRANSPARENT, UITheme.INK)
-		focus.draw_center = false
-		focus.set_border_width_all(4)
-		draw_style_box(focus, Rect2(-3, -3, 122, 104))
-	var font := get_theme_default_font()
+		draw_style_box(UITheme.focus_ring(), Rect2(0, 0, 116, 98))
+	var font := UITheme.DISPLAY_FONT
 	if hotkey >= 0:
-		draw_string(font, Vector2(9, 19), str(hotkey), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, UITheme.GOLD)
+		draw_circle(Vector2(15, 15), 10, UITheme.OUTLINE, true, -1.0, true)
+		draw_string(font, Vector2(5, 20), str(hotkey), HORIZONTAL_ALIGNMENT_CENTER, 20, 14, UITheme.INK)
 	if piece_kind <= -3:
 		_draw_surface_icon()
 	elif piece_kind == -2:
-		draw_line(Vector2(36, 70), Vector2(36, 37), UITheme.GOLD, 4, true)
-		draw_line(Vector2(80, 70), Vector2(80, 37), UITheme.GOLD, 4, true)
-		draw_line(Vector2(36, 37), Vector2(80, 37), UITheme.GOLD, 4, true)
+		draw_line(Vector2(36, 70), Vector2(36, 37), UITheme.OUTLINE, 5, true)
+		draw_line(Vector2(80, 70), Vector2(80, 37), UITheme.OUTLINE, 5, true)
+		draw_line(Vector2(36, 37), Vector2(80, 37), UITheme.OUTLINE, 5, true)
 		draw_circle(Vector2(58, 37), 6, UITheme.MAGENTA)
 	elif piece_kind < 0:
-		draw_line(Vector2(42, 35), Vector2(76, 65), UITheme.MAGENTA, 8, true)
-		draw_line(Vector2(76, 35), Vector2(42, 65), UITheme.MAGENTA, 8, true)
+		draw_line(Vector2(42, 35), Vector2(76, 65), UITheme.OUTLINE, 8, true)
+		draw_line(Vector2(76, 35), Vector2(42, 65), UITheme.OUTLINE, 8, true)
 	else:
 		_draw_path_icon()
-	draw_string(font, Vector2(8, 89), title, HORIZONTAL_ALIGNMENT_CENTER, 100, 13, UITheme.INK)
+	draw_string(font, Vector2(8, 89), title, HORIZONTAL_ALIGNMENT_CENTER, 100, 16, UITheme.OUTLINE)
 
 func _draw_surface_icon() -> void:
 	var center := Vector2(58, 51)
-	var color := UITheme.CYAN if piece_kind == -3 else UITheme.MAGENTA if piece_kind == -4 else UITheme.GOLD
-	draw_rect(Rect2(center - Vector2(25, 19), Vector2(50, 38)), color.darkened(0.75), true)
+	var color := Color("216292") if piece_kind == -3 else Color("6a367f") if piece_kind == -4 else Color("935b2d")
+	draw_circle(center, 22, UITheme.INK, true, -1.0, true)
 	if piece_kind == -3:
 		draw_line(center + Vector2(0, 12), center + Vector2(0, -9), color, 5, true)
 		draw_colored_polygon(PackedVector2Array([center + Vector2(0, -17), center + Vector2(-10, -5), center + Vector2(10, -5)]), color)
@@ -73,15 +77,15 @@ func _draw_path_icon() -> void:
 	var box_size := 46.0 if wide else 36.0
 	var cell_scale := box_size / float(piece.footprint())
 	var origin := Vector2(58.0 - box_size * 0.5, 52.0 - box_size * 0.5)
-	draw_rect(Rect2(origin, Vector2.ONE * box_size), UITheme.muted_color().darkened(0.2), false, 1.0)
+	draw_rect(Rect2(origin, Vector2.ONE * box_size), UITheme.OUTLINE.lightened(0.42), false, 1.0)
 	if wide:
-		draw_line(origin + Vector2(cell_scale, 0), origin + Vector2(cell_scale, box_size), UITheme.muted_color().darkened(0.6), 1.0)
-		draw_line(origin + Vector2(0, cell_scale), origin + Vector2(box_size, cell_scale), UITheme.muted_color().darkened(0.6), 1.0)
+		draw_line(origin + Vector2(cell_scale, 0), origin + Vector2(cell_scale, box_size), UITheme.OUTLINE.lightened(0.48), 1.0)
+		draw_line(origin + Vector2(0, cell_scale), origin + Vector2(box_size, cell_scale), UITheme.OUTLINE.lightened(0.48), 1.0)
 	var points := PackedVector2Array()
 	for i in range(path.point_count):
 		points.append(origin + path.get_point_position(i) * cell_scale)
-	draw_polyline(points, UITheme.muted_color(), 12.0 if wide else 15.0, true)
-	draw_polyline(points, UITheme.CYAN if piece_kind != TrackPieceData.Kind.FINISH else UITheme.GOLD, 3.0, true)
+	draw_polyline(points, UITheme.OUTLINE, 13.0 if wide else 15.0, true)
+	draw_polyline(points, UITheme.PAPER if piece_kind != TrackPieceData.Kind.FINISH else UITheme.GOLD, 3.0, true)
 	if piece_kind == TrackPieceData.Kind.START:
 		var center := origin + Vector2(0.5, 0.5) * cell_scale
 		draw_line(center + Vector2(0, 7), center + Vector2(0, -5), UITheme.GOLD, 3.0, true)
