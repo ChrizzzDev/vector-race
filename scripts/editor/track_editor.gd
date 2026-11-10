@@ -946,6 +946,7 @@ func _set_gamepad_editing(enabled: bool) -> void:
 			focused.release_focus()
 
 func _update_camera(delta: float) -> void:
+	planning_trajectory.set_label_area(_planning_free_rect() if planning_mode else Rect2())
 	var focus := _editor_track_center()
 	var desired_size := _editor_camera_size()
 	if race_mode:

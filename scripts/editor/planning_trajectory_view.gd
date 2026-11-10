@@ -5,7 +5,13 @@ var line: MeshInstance3D
 var real_line: MeshInstance3D
 var seconds_root: Node3D
 var vectors_root: Node3D
-var numbers_root: Node3D
+var cards_root: Control
+var label_area := Rect2()
+var labels_result: Dictionary = {}
+var change_cards: Array[PanelContainer] = []
+var hover_card: PanelContainer
+var hover_label: Label
+var leaders: Array[PackedVector2Array] = []
 var turn_root: Node3D
 var normal_material: StandardMaterial3D
 var final_ghost: GhostCar
@@ -29,8 +35,16 @@ func _ready() -> void:
 	add_child(seconds_root)
 	vectors_root = Node3D.new()
 	add_child(vectors_root)
-	numbers_root = Node3D.new()
-	add_child(numbers_root)
+	var card_layer := CanvasLayer.new()
+	card_layer.layer = 0
+	add_child(card_layer)
+	cards_root = Control.new()
+	cards_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card_layer.add_child(cards_root)
+	cards_root.draw.connect(_draw_leaders)
+	hover_card = _make_card("")
+	hover_label = hover_card.get_child(0) as Label
+	hover_card.hide()
 	turn_root = Node3D.new()
 	add_child(turn_root)
 	final_ghost = GhostCar.new()
@@ -46,8 +60,7 @@ func _ready() -> void:
 
 func set_teacher_mode(enabled: bool) -> void:
 	teacher_mode = enabled
-	if numbers_root != null:
-		numbers_root.visible = enabled
+	if turn_root != null:
 		turn_root.visible = enabled
 
 func show_prediction(result: Dictionary) -> void:
@@ -56,6 +69,7 @@ func show_prediction(result: Dictionary) -> void:
 	if samples.size() < 2:
 		return
 	visible = true
+	labels_result = result
 	var mesh := ImmediateMesh.new()
 	var offroad_index := int(result.offroad_index)
 	if offroad_index < 0:
@@ -99,22 +113,11 @@ func show_prediction(result: Dictionary) -> void:
 		_draw_vector(point, change.velocity, UITheme.CYAN, cyan_material, "v", 0.16)
 		if not result.turning[index]:
 			_draw_vector(point, change.acceleration, UITheme.GOLD, gold_material, "a", 0.12)
-		var numbers := Label3D.new()
-		var velocity: Vector2 = change.velocity
-		var acceleration: Vector2 = change.acceleration
-		numbers.text = "v=(%.2f, %.2f)  a=(%.2f, %.2f)" % [velocity.x, velocity.y, acceleration.x, acceleration.y]
-		if result.turning[index] and velocity.length_squared() > 0.000001:
-			var components := turn_components(velocity, acceleration)
-			numbers.text += "\naₜ %+.2f · aₙ %.2f celdas/s²" % [components.signed_tangent, components.normal.length()]
-			if is_finite(components.radius):
-				numbers.text += " · r %.2f celdas" % components.radius
-		numbers.font_size = 22
-		numbers.pixel_size = 0.006
-		numbers.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		numbers.modulate = UITheme.INK
-		numbers.position = Vector3(point.x, 0.67, point.y)
-		numbers_root.add_child(numbers)
-	numbers_root.visible = teacher_mode
+	for i in range(result.changes.size() - 1):
+		var index := int(result.changes[i].index)
+		var card := _make_card(_sample_text(index))
+		card.set_meta("sample", index)
+		change_cards.append(card)
 	turn_root.visible = teacher_mode
 	var headings: PackedFloat32Array = result.headings
 	final_ghost.replay(PackedVector2Array([samples[0], samples[samples.size() - 1]]), PackedFloat32Array([headings[0], headings[headings.size() - 1]]))
@@ -135,11 +138,106 @@ func clear() -> void:
 		for child in seconds_root.get_children():
 			seconds_root.remove_child(child)
 			child.queue_free()
-	for root in [vectors_root, numbers_root, turn_root]:
+	labels_result = {}
+	for card in change_cards:
+		cards_root.remove_child(card)
+		card.queue_free()
+	change_cards.clear()
+	if cards_root != null:
+		cards_root.hide()
+	for root in [vectors_root, turn_root]:
 		if root != null:
 			for child in root.get_children():
 				root.remove_child(child)
 				child.queue_free()
+
+func set_label_area(area: Rect2) -> void:
+	label_area = area
+
+func _process(_delta: float) -> void:
+	var camera := get_viewport().get_camera_3d()
+	cards_root.visible = visible and teacher_mode and label_area.has_area() and camera != null and not labels_result.is_empty()
+	if not cards_root.visible:
+		return
+	leaders.clear()
+	var occupied: Array[Rect2] = []
+	var samples: PackedVector2Array = labels_result.samples
+	for card in change_cards:
+		var index: int = card.get_meta("sample")
+		_place_card(card, _screen_point(camera, samples[index]), occupied)
+	hover_card.hide()
+	var mouse := get_viewport().get_mouse_position()
+	if label_area.has_point(mouse):
+		var nearest := -1
+		var distance := 15.0 * 15.0
+		for i in range(samples.size()):
+			var point := _screen_point(camera, samples[i])
+			var distance_squared := point.distance_squared_to(mouse)
+			if distance_squared < distance:
+				nearest = i
+				distance = distance_squared
+		if nearest >= 0 and not _has_change_card(nearest):
+			var caption := _sample_text(nearest)
+			if hover_label.text != caption:
+				hover_label.text = caption
+			_place_card(hover_card, _screen_point(camera, samples[nearest]), occupied)
+	cards_root.queue_redraw()
+
+func _screen_point(camera: Camera3D, point: Vector2) -> Vector2:
+	return camera.unproject_position(Vector3(point.x, 0.31, point.y))
+
+func _has_change_card(index: int) -> bool:
+	for card in change_cards:
+		if card.visible and int(card.get_meta("sample")) == index:
+			return true
+	return false
+
+func _make_card(text: String) -> PanelContainer:
+	var panel := PanelContainer.new()
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_theme_stylebox_override("panel", UITheme.make_inset_style())
+	cards_root.add_child(panel)
+	var label := Label.new()
+	label.text = text
+	label.add_theme_font_size_override("font_size", 13)
+	label.add_theme_color_override("font_color", UITheme.INK)
+	panel.add_child(label)
+	return panel
+
+func _sample_text(index: int) -> String:
+	var v: Vector2 = labels_result.velocities[index]
+	var a: Vector2 = labels_result.accelerations[index]
+	var caption := "t = %.2f s\nv (%.2f, %.2f) celdas/s\na (%.2f, %.2f) celdas/s²" % [labels_result.times[index], v.x, v.y, a.x, a.y]
+	if labels_result.turning[index] and v.length_squared() > 0.000001:
+		var components := turn_components(v, a)
+		caption += "\naₜ %+.2f · aₙ %.2f celdas/s²" % [components.signed_tangent, components.normal.length()]
+		if is_finite(components.radius):
+			caption += "\nr = %.2f celdas" % components.radius
+	return caption
+
+func _place_card(card: PanelContainer, point: Vector2, occupied: Array[Rect2]) -> void:
+	card.hide()
+	if not label_area.has_point(point):
+		return
+	var extent := card.get_combined_minimum_size()
+	for offset in [
+		Vector2(20, -extent.y - 16), Vector2(-extent.x - 20, -extent.y - 16),
+		Vector2(20, 16), Vector2(-extent.x - 20, 16),
+		Vector2(-extent.x * 0.5, -extent.y - 32), Vector2(-extent.x * 0.5, 32)
+	]:
+		var rect := Rect2(point + offset, extent)
+		if not label_area.encloses(rect) or occupied.any(func(other: Rect2) -> bool: return other.intersects(rect.grow(6.0))):
+			continue
+		card.position = rect.position
+		card.size = extent
+		card.show()
+		occupied.append(rect)
+		leaders.append(PackedVector2Array([point, point.clamp(rect.position, rect.end)]))
+		return
+
+func _draw_leaders() -> void:
+	for segment in leaders:
+		cards_root.draw_line(segment[0], segment[1], UITheme.NEUTRAL, 1.5, true)
 
 func start_real(point: Vector2) -> void:
 	real_samples = PackedVector2Array([point])
