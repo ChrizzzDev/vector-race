@@ -61,6 +61,11 @@ func _check_scene(editor: Node) -> void:
 		if live.physics.position != prediction.tick_positions[i + 1]:
 			_fail("La predicción y la carrera difieren en el tick %d" % (i + 1))
 			return
+	var trajectory := editor.get("planning_trajectory") as PlanningTrajectoryView
+	var comparison := editor.get("prediction_error_label") as Label
+	if not comparison.visible or trajectory.real_line.mesh == null or trajectory.maximum_error(prediction) != 0.0:
+		_fail("La comparación no muestra un error máximo de cero para ticks idénticos")
+		return
 	var live_attempt := editor.get("attempt") as RaceAttempt
 	if live_attempt.positions != prediction.tick_positions or live_attempt.medals() != prediction.awards:
 		_fail("El fin del intento o las medallas difieren de la predicción")

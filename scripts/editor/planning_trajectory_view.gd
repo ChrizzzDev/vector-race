@@ -24,8 +24,7 @@ var gold_material: StandardMaterial3D
 var magenta_material: StandardMaterial3D
 var teacher_mode := false
 var real_samples := PackedVector2Array()
-var real_times := PackedFloat32Array()
-var next_real_sample := 0.1
+var magenta_glow: StandardMaterial3D
 
 func _ready() -> void:
 	line = MeshInstance3D.new()
@@ -57,6 +56,7 @@ func _ready() -> void:
 	gold_material = _line_material(UITheme.GOLD)
 	normal_material = _line_material(UITheme.LILAC)
 	magenta_material = _line_material(UITheme.MAGENTA)
+	magenta_glow = _glow_material(UITheme.MAGENTA)
 	visible = false
 
 func set_teacher_mode(enabled: bool) -> void:
@@ -71,6 +71,8 @@ func show_prediction(result: Dictionary, vehicle_index: int) -> void:
 		return
 	visible = true
 	labels_result = result
+	seconds_root.show()
+	vectors_root.show()
 	var mesh := ImmediateMesh.new()
 	var offroad_index := int(result.offroad_index)
 	if offroad_index < 0:
@@ -164,8 +166,6 @@ func clear() -> void:
 	if real_line != null:
 		real_line.mesh = null
 	real_samples.clear()
-	real_times.clear()
-	next_real_sample = 0.1
 	if final_ghost != null:
 		final_ghost.hide()
 	if seconds_root != null:
@@ -275,41 +275,36 @@ func _draw_leaders() -> void:
 
 func start_real(point: Vector2) -> void:
 	real_samples = PackedVector2Array([point])
-	real_times = PackedFloat32Array([0.0])
-	next_real_sample = 0.1
-	if real_line != null:
-		real_line.mesh = null
+	real_line.mesh = null
 	visible = true
 
-func append_real(point: Vector2, elapsed: float, force: bool = false) -> void:
-	if not force and elapsed + 0.0001 < next_real_sample:
-		return
-	if real_samples.is_empty():
-		start_real(point)
-	if real_times[real_times.size() - 1] < elapsed - 0.0001:
-		real_samples.append(point)
-		real_times.append(elapsed)
-	next_real_sample = floorf(elapsed * 10.0 + 0.0001) * 0.1 + 0.1
+func append_real(point: Vector2) -> void:
+	real_samples.append(point)
+
+func show_comparison(prediction: Dictionary) -> float:
 	var mesh := ImmediateMesh.new()
-	_append_path(mesh, real_samples, 0, real_samples.size() - 1, magenta_material)
-	real_line.mesh = mesh
+	var predicted: PackedVector2Array = prediction.samples
+	_trace(mesh, predicted, cyan_material, cyan_glow, 0.24)
+	line.mesh = mesh
+	var measured := ImmediateMesh.new()
+	_ribbon(measured, real_samples, magenta_glow, 0.25, 0.043)
+	_ribbon(measured, real_samples, magenta_material, 0.26, 0.016)
+	real_line.mesh = measured
+	seconds_root.hide()
+	vectors_root.hide()
+	turn_root.hide()
+	final_ghost.hide()
+	return maximum_error(prediction)
 
 func maximum_error(prediction: Dictionary) -> float:
-	var samples: PackedVector2Array = prediction.samples
-	var times: PackedFloat32Array = prediction.times
-	if samples.is_empty() or real_samples.is_empty():
+	var expected: PackedVector2Array = prediction.tick_positions
+	if expected.is_empty() or real_samples.is_empty():
 		return INF
 	var maximum := 0.0
-	var cursor := 0
-	for i in range(real_samples.size()):
-		var elapsed := real_times[i]
-		while cursor + 1 < times.size() and times[cursor + 1] < elapsed:
-			cursor += 1
-		var expected := samples[cursor]
-		if cursor + 1 < times.size():
-			var duration := times[cursor + 1] - times[cursor]
-			expected = samples[cursor].lerp(samples[cursor + 1], clampf((elapsed - times[cursor]) / maxf(duration, 0.0001), 0.0, 1.0))
-		maximum = maxf(maximum, real_samples[i].distance_to(expected))
+	for i in range(maxi(expected.size(), real_samples.size())):
+		var predicted := expected[mini(i, expected.size() - 1)]
+		var measured := real_samples[mini(i, real_samples.size() - 1)]
+		maximum = maxf(maximum, predicted.distance_to(measured))
 	return maximum
 
 static func turn_components(velocity: Vector2, acceleration: Vector2) -> Dictionary:
@@ -391,14 +386,6 @@ func _glow_material(color: Color) -> StandardMaterial3D:
 	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	material.render_priority = -1
 	return material
-
-func _append_path(mesh: ImmediateMesh, samples: PackedVector2Array, from_index: int, to_index: int, material: Material) -> void:
-	if to_index <= from_index:
-		return
-	mesh.surface_begin(Mesh.PRIMITIVE_LINE_STRIP, material)
-	for i in range(from_index, to_index + 1):
-		mesh.surface_add_vertex(Vector3(samples[i].x, 0.24, samples[i].y))
-	mesh.surface_end()
 
 func _line_material(color: Color) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()

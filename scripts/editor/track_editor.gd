@@ -39,6 +39,8 @@ var predicted_result: Dictionary = {}
 var planned_run := false
 var planning_schedule: PlanningPlan
 var plan_comparison_shown := false
+var comparison_bounds := Rect2()
+var comparison_tween: Tween
 var attempt: RaceAttempt
 var race_checkpoints: Array[Dictionary] = []
 var race_surfaces: Array[Dictionary] = []
@@ -949,19 +951,20 @@ func _update_camera(delta: float) -> void:
 	planning_trajectory.set_label_area(_planning_free_rect() if planning_mode else Rect2())
 	var focus := _editor_track_center()
 	var desired_size := _editor_camera_size()
-	if race_mode:
+	if race_mode and planned_run and plan_comparison_shown:
+		var view := get_viewport().get_visible_rect().size
+		var left := vector_panel.size.x + EDITOR_MARGIN * 2.0
+		var safe := Rect2(Vector2(left, 170.0), Vector2(maxf(1.0, view.x - left - EDITOR_MARGIN), maxf(1.0, view.y - 186.0)))
+		var frame := _fit_projection(comparison_bounds.grow(0.58), safe)
+		desired_size = frame.z
+		focus = camera.global_transform.basis.x * frame.x + camera.global_transform.basis.y * frame.y
+	elif race_mode:
 		focus = Vector3(race_car.physics.position.x, 0.0, race_car.physics.position.y)
 		desired_size = _track_camera_size() + minf(race_car.physics.velocity.length() * 0.18, 1.5)
 	elif planning_mode and planning_challenge != null:
-		var view := get_viewport().get_visible_rect().size
-		var safe_rect := _planning_free_rect()
-		var bounds := _projected_track_bounds().grow(0.58)
-		var right := camera.global_transform.basis.x
-		var up := camera.global_transform.basis.y
-		var center := bounds.get_center()
-		var shift := safe_rect.get_center() - view * 0.5
-		desired_size = maxf(3.5, maxf(bounds.size.x / safe_rect.size.x, bounds.size.y / safe_rect.size.y) * view.y)
-		focus = right * (center.x - shift.x * desired_size / view.y) + up * (center.y + shift.y * desired_size / view.y)
+		var frame := _fit_projection(_projected_track_bounds().grow(0.58), _planning_free_rect())
+		desired_size = frame.z
+		focus = camera.global_transform.basis.x * frame.x + camera.global_transform.basis.y * frame.y
 	else:
 		desired_size *= editor_zoom
 		var viewport_size := get_viewport().get_visible_rect().size
@@ -974,6 +977,13 @@ func _update_camera(delta: float) -> void:
 	camera.position = (camera.position - last_shake_offset).lerp(focus + camera_offset, blend) + ShakeService.offset
 	last_shake_offset = ShakeService.offset
 	camera.size = lerpf(camera.size, desired_size, blend)
+
+func _fit_projection(bounds: Rect2, safe: Rect2) -> Vector3:
+	var view := get_viewport().get_visible_rect().size
+	var shift := safe.get_center() - view * 0.5
+	var frame_size := maxf(3.5, maxf(bounds.size.x / safe.size.x, bounds.size.y / safe.size.y) * view.y)
+	var center := bounds.get_center() + Vector2(-shift.x, shift.y) * (frame_size / view.y)
+	return Vector3(center.x, center.y, frame_size)
 
 func _planning_free_rect() -> Rect2:
 	var view := get_viewport().get_visible_rect().size
@@ -1829,7 +1839,7 @@ func _on_car_advanced(state: CarPhysics, braking: bool) -> void:
 	else:
 		fall_outside_time = 0.0
 	if planned_run:
-		planning_trajectory.append_real(state.position, attempt.elapsed)
+		planning_trajectory.append_real(state.position)
 	while next_checkpoint_index < race_checkpoints.size():
 		var checkpoint: Dictionary = race_checkpoints[next_checkpoint_index]
 		if previous_progress >= checkpoint.progress or attempt.progress < checkpoint.progress or attempt.distance_to_road > TrackPieceData.ROAD_HALF_WIDTH:
@@ -1863,16 +1873,28 @@ func _show_plan_comparison() -> void:
 	if plan_comparison_shown or predicted_result.is_empty():
 		return
 	plan_comparison_shown = true
-	planning_trajectory.append_real(race_car.physics.position, attempt.elapsed, true)
-	var maximum := planning_trajectory.maximum_error(predicted_result)
-	prediction_error_label.text = "¡PREDICCIÓN PERFECTA!" if maximum < 0.1 else "ERROR MÁXIMO: %.2f CELDAS" % maximum
+	var maximum := planning_trajectory.show_comparison(predicted_result)
+	comparison_bounds = _projected_track_bounds()
+	for path in [predicted_result.samples, planning_trajectory.real_samples]:
+		for point in path:
+			var world := Vector3(point.x, 0.0, point.y)
+			comparison_bounds = comparison_bounds.expand(Vector2(
+				world.dot(camera.global_transform.basis.x), world.dot(camera.global_transform.basis.y)
+			))
+	var precise := maximum < 0.1
+	prediction_error_label.text = ("¡PLAN PRECISO!\n" if precise else "") + "ERROR MÁXIMO: %.3f CELDAS" % maximum
 	prediction_error_label.visible = true
-	prediction_error_label.pivot_offset = prediction_error_label.size * 0.5
-	prediction_error_label.scale = Vector2.ONE * 0.65
-	prediction_error_label.modulate.a = 0.0
-	var pop := create_tween().set_parallel(true)
-	pop.tween_property(prediction_error_label, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	pop.tween_property(prediction_error_label, "modulate:a", 1.0, 0.18)
+	if comparison_tween != null:
+		comparison_tween.kill()
+	prediction_error_label.scale = Vector2.ONE
+	prediction_error_label.modulate.a = 1.0
+	if precise:
+		prediction_error_label.pivot_offset = prediction_error_label.size * 0.5
+		prediction_error_label.scale = Vector2.ONE * 0.65
+		prediction_error_label.modulate.a = 0.0
+		comparison_tween = create_tween().set_parallel(true)
+		comparison_tween.tween_property(prediction_error_label, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		comparison_tween.tween_property(prediction_error_label, "modulate:a", 1.0, 0.18)
 
 func _activate_checkpoint(checkpoint: Dictionary) -> void:
 	var data: CheckpointData = checkpoint.data
