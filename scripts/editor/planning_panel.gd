@@ -217,8 +217,8 @@ func _rebuild_blocks() -> void:
 		acceleration.min_value = 0.1 if longitudinal else 0.0
 		acceleration.max_value = CarPhysics.DRIVE_ACCEL if int(block.kind) == ControlKind.ACCELERATE else CarPhysics.BRAKE_DECEL
 		acceleration.step = 0.1
-		acceleration.suffix = "a"
-		acceleration.custom_minimum_size.x = 68
+		acceleration.suffix = "celdas/s²"
+		acceleration.custom_minimum_size.x = 132
 		acceleration.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		acceleration.value = float(block.acceleration)
 		acceleration.editable = longitudinal
@@ -267,7 +267,7 @@ func _add_turn_inputs(block_rows: VBoxContainer, index: int) -> void:
 	rate.step = 1.0
 	rate.value = absf(angular_speed) if angular_speed != 0.0 else 45.0
 	rate.editable = direction.selected != 0
-	rate.custom_minimum_size.x = 78
+	rate.custom_minimum_size.x = 96
 	rate.suffix = "°/s"
 	row.add_child(rate)
 	direction.item_selected.connect(func(selected: int) -> void:
