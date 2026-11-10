@@ -28,6 +28,7 @@ func simulate(track: TrackData, route: PackedVector2Array, challenge: PlanningCh
 	var velocities: Array[Vector2] = [car.physics.velocity]
 	var accelerations: Array[Vector2] = [car.physics.acceleration]
 	var changes: Array[Dictionary] = []
+	var turning: Array[bool] = [false]
 	var offroad_index := -1
 	var outside_time := 0.0
 	for block in plan.blocks:
@@ -52,6 +53,7 @@ func simulate(track: TrackData, route: PackedVector2Array, challenge: PlanningCh
 				headings.append(car.physics.heading)
 				velocities.append(car.physics.velocity)
 				accelerations.append(car.physics.acceleration)
+				turning.append(not is_zero_approx(float(block.angular_speed)))
 				if outside and offroad_index < 0:
 					offroad_index = samples.size() - 1
 			if ended:
@@ -66,6 +68,7 @@ func simulate(track: TrackData, route: PackedVector2Array, challenge: PlanningCh
 		"headings": headings,
 		"velocities": velocities,
 		"accelerations": accelerations,
+		"turning": turning,
 		"changes": changes,
 		"offroad_index": offroad_index,
 		"awards": attempt.medals(),

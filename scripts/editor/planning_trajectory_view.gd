@@ -6,6 +6,8 @@ var real_line: MeshInstance3D
 var seconds_root: Node3D
 var vectors_root: Node3D
 var numbers_root: Node3D
+var turn_root: Node3D
+var normal_material: StandardMaterial3D
 var final_ghost: GhostCar
 var cyan_material: StandardMaterial3D
 var red_material: StandardMaterial3D
@@ -27,11 +29,14 @@ func _ready() -> void:
 	add_child(vectors_root)
 	numbers_root = Node3D.new()
 	add_child(numbers_root)
+	turn_root = Node3D.new()
+	add_child(turn_root)
 	final_ghost = GhostCar.new()
 	add_child(final_ghost)
 	cyan_material = _line_material(UITheme.CYAN)
 	red_material = _line_material(UITheme.error_color())
 	gold_material = _line_material(UITheme.GOLD)
+	normal_material = _line_material(UITheme.LILAC)
 	magenta_material = _line_material(UITheme.MAGENTA)
 	visible = false
 
@@ -39,6 +44,7 @@ func set_teacher_mode(enabled: bool) -> void:
 	teacher_mode = enabled
 	if numbers_root != null:
 		numbers_root.visible = enabled
+		turn_root.visible = enabled
 
 func show_prediction(result: Dictionary) -> void:
 	clear()
@@ -68,17 +74,31 @@ func show_prediction(result: Dictionary) -> void:
 		marker.position = Vector3(samples[i].x, 0.43, samples[i].y)
 		seconds_root.add_child(marker)
 		next_second += 1
+	var last_arrow_time := -INF
+	for i in range(1, samples.size()):
+		if not result.turning[i] or times[i] - last_arrow_time < 0.28:
+			continue
+		last_arrow_time = times[i]
+		var components := turn_components(result.velocities[i], result.accelerations[i])
+		_draw_vector(samples[i], components.tangent, UITheme.GOLD, gold_material, "aₜ", 0.13, turn_root)
+		_draw_vector(samples[i], components.normal, UITheme.LILAC, normal_material, "aₙ", 0.13, turn_root)
 	for change in result.changes:
 		var index := int(change.index)
 		if index < 0 or index >= samples.size():
 			continue
 		var point := samples[index]
 		_draw_vector(point, change.velocity, UITheme.CYAN, cyan_material, "v", 0.16)
-		_draw_vector(point, change.acceleration, UITheme.GOLD, gold_material, "a", 0.12)
+		if not result.turning[index]:
+			_draw_vector(point, change.acceleration, UITheme.GOLD, gold_material, "a", 0.12)
 		var numbers := Label3D.new()
 		var velocity: Vector2 = change.velocity
 		var acceleration: Vector2 = change.acceleration
 		numbers.text = "v=(%.2f, %.2f)  a=(%.2f, %.2f)" % [velocity.x, velocity.y, acceleration.x, acceleration.y]
+		if result.turning[index] and velocity.length_squared() > 0.000001:
+			var components := turn_components(velocity, acceleration)
+			numbers.text += "\naₜ %+.2f · aₙ %.2f celdas/s²" % [components.signed_tangent, components.normal.length()]
+			if is_finite(components.radius):
+				numbers.text += " · r %.2f celdas" % components.radius
 		numbers.font_size = 22
 		numbers.pixel_size = 0.006
 		numbers.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -86,6 +106,7 @@ func show_prediction(result: Dictionary) -> void:
 		numbers.position = Vector3(point.x, 0.67, point.y)
 		numbers_root.add_child(numbers)
 	numbers_root.visible = teacher_mode
+	turn_root.visible = teacher_mode
 	var headings: PackedFloat32Array = result.headings
 	final_ghost.replay(PackedVector2Array([samples[0], samples[samples.size() - 1]]), PackedFloat32Array([headings[0], headings[headings.size() - 1]]))
 	final_ghost.advance()
@@ -105,7 +126,7 @@ func clear() -> void:
 		for child in seconds_root.get_children():
 			seconds_root.remove_child(child)
 			child.queue_free()
-	for root in [vectors_root, numbers_root]:
+	for root in [vectors_root, numbers_root, turn_root]:
 		if root != null:
 			for child in root.get_children():
 				root.remove_child(child)
@@ -150,7 +171,17 @@ func maximum_error(prediction: Dictionary) -> float:
 		maximum = maxf(maximum, real_samples[i].distance_to(expected))
 	return maximum
 
-func _draw_vector(point: Vector2, vector: Vector2, color: Color, material: Material, letter: String, factor: float) -> void:
+static func turn_components(velocity: Vector2, acceleration: Vector2) -> Dictionary:
+	var direction := velocity.normalized()
+	var signed_tangent := acceleration.dot(direction)
+	var tangent := direction * signed_tangent
+	var normal := acceleration - tangent if not direction.is_zero_approx() else Vector2.ZERO
+	var normal_magnitude := normal.length()
+	var radius := velocity.length_squared() / normal_magnitude if normal_magnitude > 0.0001 else INF
+	return {"tangent": tangent, "signed_tangent": signed_tangent, "normal": normal, "radius": radius}
+
+func _draw_vector(point: Vector2, vector: Vector2, color: Color, material: Material, letter: String, factor: float, root: Node3D = null) -> void:
+	var parent := root if root != null else vectors_root
 	if vector.length() < 0.01:
 		return
 	var length := minf(vector.length() * factor, 0.85)
@@ -167,7 +198,7 @@ func _draw_vector(point: Vector2, vector: Vector2, color: Color, material: Mater
 	mesh.surface_end()
 	var arrow := MeshInstance3D.new()
 	arrow.mesh = mesh
-	vectors_root.add_child(arrow)
+	parent.add_child(arrow)
 	var label := Label3D.new()
 	label.text = letter
 	label.font_size = 26
@@ -175,7 +206,7 @@ func _draw_vector(point: Vector2, vector: Vector2, color: Color, material: Mater
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	label.modulate = color
 	label.position = finish + Vector3(0.0, 0.1, 0.0)
-	vectors_root.add_child(label)
+	parent.add_child(label)
 
 func _append_path(mesh: ImmediateMesh, samples: PackedVector2Array, from_index: int, to_index: int, material: Material) -> void:
 	if to_index <= from_index:
