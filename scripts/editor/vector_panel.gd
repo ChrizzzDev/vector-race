@@ -9,7 +9,14 @@ var timer_label: Label
 var medal_icons: Array[Label] = []
 var medal_lit := [false, false, false, false]
 var teacher_panel: PanelContainer
-var telemetry: Label
+var teacher_scroll: ScrollContainer
+var position_value: Label
+var velocity_value: Label
+var acceleration_value: Label
+var motion_value: Label
+var braking_value: Label
+var surface_value: Label
+var effects_value: Label
 var medal_sound: AudioStreamPlayer
 var medal_combo := 0
 var bonus_label: Label
@@ -88,14 +95,7 @@ func _ready() -> void:
 	teacher_button.focus_mode = Control.FOCUS_NONE
 	teacher_button.pressed.connect(toggle_teacher)
 	column.add_child(teacher_button)
-	teacher_panel = PanelContainer.new()
-	teacher_panel.visible = false
-	teacher_panel.add_theme_stylebox_override("panel", UITheme.make_inset_style())
-	column.add_child(teacher_panel)
-	telemetry = Label.new()
-	telemetry.add_theme_font_override("font", UITheme.numeric_font())
-	telemetry.add_theme_font_size_override("font_size", 13)
-	teacher_panel.add_child(telemetry)
+	_build_teacher(column)
 	restart_button = Button.new()
 	restart_button.text = "Reiniciar intento (R)"
 	restart_button.focus_mode = Control.FOCUS_NONE
@@ -107,6 +107,7 @@ func _ready() -> void:
 	restart_row.add_child(restart_button)
 	start_button = Button.new()
 	start_button.text = "Desde la salida"
+	start_button.tooltip_text = "Reiniciar desde la salida (Mayús + R)"
 	start_button.focus_mode = Control.FOCUS_NONE
 	start_button.pressed.connect(func() -> void: restart_from_start_requested.emit())
 	restart_row.add_child(start_button)
@@ -118,7 +119,64 @@ func _ready() -> void:
 	column.add_child(exit_button)
 	show_state(CarPhysics.new())
 
+func _build_teacher(column: VBoxContainer) -> void:
+	teacher_panel = PanelContainer.new()
+	teacher_panel.hide()
+	teacher_panel.add_theme_stylebox_override("panel", UITheme.make_inset_style())
+	column.add_child(teacher_panel)
+	var content := VBoxContainer.new()
+	content.add_theme_constant_override("separation", 5)
+	teacher_panel.add_child(content)
+	content.add_child(UITheme.badge("VECTORES", UITheme.LILAC, 17))
+	teacher_scroll = ScrollContainer.new()
+	teacher_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	teacher_scroll.custom_minimum_size.y = 222.0
+	content.add_child(teacher_scroll)
+	var rows := VBoxContainer.new()
+	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rows.add_theme_constant_override("separation", 4)
+	teacher_scroll.add_child(rows)
+	position_value = _vector_row(rows, "p", "Posición · celdas", UITheme.GOLD)
+	velocity_value = _vector_row(rows, "v", "Velocidad · celdas/s", UITheme.BLUE)
+	acceleration_value = _vector_row(rows, "a", "Aceleración · celdas/s²", UITheme.LILAC)
+	motion_value = _teacher_label(rows, 13, UITheme.INK)
+	braking_value = _teacher_label(rows, 13, UITheme.GOLD)
+	surface_value = _teacher_label(rows, 13, UITheme.INK)
+	effects_value = _teacher_label(rows, 13, UITheme.muted_color())
+
+func _vector_row(rows: VBoxContainer, symbol: String, caption: String, tint: Color) -> Label:
+	var plate := PanelContainer.new()
+	var style := UITheme.make_inset_style()
+	style.content_margin_top = 2.0
+	style.content_margin_bottom = 4.0
+	style.content_margin_left = 5.0
+	plate.add_theme_stylebox_override("panel", style)
+	rows.add_child(plate)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	plate.add_child(row)
+	var badge := UITheme.badge(symbol, tint, 19)
+	badge.custom_minimum_size.x = 38.0
+	badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(badge)
+	var values := VBoxContainer.new()
+	values.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	values.add_theme_constant_override("separation", 0)
+	row.add_child(values)
+	var heading := _teacher_label(values, 12, tint)
+	heading.text = caption
+	return _teacher_label(values, 15, UITheme.INK)
+
+func _teacher_label(parent: VBoxContainer, font_size: int, tint: Color) -> Label:
+	var label := Label.new()
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", tint)
+	parent.add_child(label)
+	return label
+
 func set_touch_layout(touch: bool) -> void:
+	teacher_scroll.custom_minimum_size.y = 186.0 if touch else 222.0
 	teacher_button.text = "Modo profesor" if touch else "Modo profesor (Tab)"
 	restart_button.text = "Reiniciar" if touch else "Reiniciar (R)"
 	exit_button.text = "Volver al editor" if touch else "Volver al editor (Esc)"
@@ -127,6 +185,7 @@ func set_touch_layout(touch: bool) -> void:
 
 func toggle_teacher() -> void:
 	teacher_panel.visible = not teacher_panel.visible
+	reset_size.call_deferred()
 
 func set_practice(enabled: bool) -> void:
 	practice_mode = enabled
@@ -162,18 +221,24 @@ func show_state(state: CarPhysics) -> void:
 	var drive_text := "pausa antes de reversa" if state.reverse_pause_remaining > 0.0 else "reversa" if state.reverse_engaged else "frenando" if state.is_braking else "avance"
 	var stopping_distance := state.stopping_distance()
 	var stopping_text := "∞ (el pad supera el freno)" if is_inf(stopping_distance) else "%.2f celdas" % stopping_distance
-	telemetry.text = "p = (%.2f, %.2f) celdas\nv = (%.2f, %.2f) celdas/s\n|v| = %.2f celdas/s\na = (%.2f, %.2f) celdas/s²\n|a| = %.2f celdas/s²\nEstado: %s · %s\nDistancia de frenado ≈ %s" % [
-		state.position.x, state.position.y,
-		state.velocity.x, state.velocity.y, state.velocity.length(),
-		state.acceleration.x, state.acceleration.y, state.acceleration.length(),
-		drive_text, slip_text, stopping_text
+	position_value.text = _components(state.position)
+	velocity_value.text = "%s  ·  |v| %.2f" % [_components(state.velocity), state.velocity.length()]
+	acceleration_value.text = "%s  ·  |a| %.2f" % [_components(state.acceleration), state.acceleration.length()]
+	motion_value.text = "Estado: %s · %s" % [drive_text, slip_text]
+	braking_value.text = "Distancia de frenado ≈ %s" % stopping_text
+	surface_value.text = "Zona: %s  ·  Agarre ×%.2f  ·  Freno ×%.2f" % [
+		state.surface_name, state.surface_lateral_factor, state.surface_brake_factor
 	]
-	telemetry.text += "\nZona: %s\na_pad = (%.2f, %.2f) celdas/s²\na_arena = (%.2f, %.2f) celdas/s²\nAgarre lateral ×%.2f · freno ×%.2f" % [
-		state.surface_name,
-		state.surface_pad_acceleration.x, state.surface_pad_acceleration.y,
-		state.surface_sand_acceleration.x, state.surface_sand_acceleration.y,
-		state.surface_lateral_factor, state.surface_brake_factor,
-	]
+	var pad_active := not state.surface_pad_acceleration.is_zero_approx()
+	var sand_active := not state.surface_sand_acceleration.is_zero_approx()
+	effects_value.visible = pad_active or sand_active
+	if effects_value.visible:
+		effects_value.text = "a_pad = %s  ·  a_arena = %s celdas/s²" % [
+			_components(state.surface_pad_acceleration), _components(state.surface_sand_acceleration)
+		]
+
+func _components(vector: Vector2) -> String:
+	return "(%.2f, %.2f)" % [vector.x, vector.y]
 
 func show_attempt(attempt: RaceAttempt) -> void:
 	var minutes := int(attempt.elapsed) / 60

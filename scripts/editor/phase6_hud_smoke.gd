@@ -21,7 +21,7 @@ func _check(editor: Node) -> void:
 	state.set_surface_effect(0.45, 0.55, 0.0, Vector2(3.0, 0.0), "Aceite/hielo + pad")
 	gauges.show_state(state)
 	panel.show_state(state)
-	if not panel.telemetry.text.contains("Zona: Aceite/hielo + pad") or not panel.telemetry.text.contains("a_pad = (3.00, 0.00)"):
+	if not panel.surface_value.text.contains("Zona: Aceite/hielo + pad") or not panel.effects_value.text.contains("a_pad = (3.00, 0.00)"):
 		_fail("El modo profesor no muestra el efecto de superficie")
 		return
 	await create_timer(0.05).timeout
