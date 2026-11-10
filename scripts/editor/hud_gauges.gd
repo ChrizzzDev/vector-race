@@ -7,7 +7,19 @@ var shown_speed := 0.0
 var shown_acceleration := 0.0
 var speed_value := 0.0
 var panel_style := UITheme.make_panel_style(0, UITheme.PAPER)
-var well_style := UITheme.button_plate(UITheme.NEUTRAL)
+var well_style := _acceleration_well()
+var fill_style := _acceleration_fill()
+
+func _acceleration_well() -> StyleBoxFlat:
+	var style := UITheme.button_plate(UITheme.NEUTRAL)
+	style.set_border_width_all(3)
+	return style
+
+func _acceleration_fill() -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color("9c51d2")
+	style.set_corner_radius_all(8)
+	return style
 
 func _ready() -> void:
 	custom_minimum_size = Vector2(340, 234)
@@ -41,10 +53,11 @@ func _draw() -> void:
 	draw_circle(center, 6, UITheme.GOLD, true, -1.0, true)
 	var bar := Rect2(238, 38, 33, 115)
 	draw_style_box(well_style, bar)
-	var fill_height := (bar.size.y - 10.0) * shown_acceleration
+	var inner := bar.grow(-6)
+	var fill_height := inner.size.y * clampf(shown_acceleration, 0.0, 1.0)
 	if fill_height > 1.0:
-		var fill := Rect2(bar.position.x + 5, bar.end.y - 6 - fill_height, bar.size.x - 10, fill_height)
-		draw_rect(fill, Color("9c51d2"))
+		var fill := Rect2(Vector2(inner.position.x, inner.end.y - fill_height), Vector2(inner.size.x, fill_height))
+		draw_style_box(fill_style, fill)
 	var font := UITheme.DISPLAY_FONT
 	draw_string(font, Vector2(44, 177), "%.1f" % speed_value, HORIZONTAL_ALIGNMENT_CENTER, 130, 39, UITheme.OUTLINE)
 	draw_string(font, Vector2(34, 204), "CELDAS/S", HORIZONTAL_ALIGNMENT_CENTER, 150, 18, UITheme.OUTLINE)
