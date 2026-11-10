@@ -8,7 +8,7 @@ signal blocks_changed(blocks: Array[Dictionary])
 signal teacher_mode_changed(enabled: bool)
 signal auto_brake_requested
 
-enum ControlKind { ACCELERATE, BRAKE, HOLD }
+const ControlKind := PlanningPlan.ControlKind
 
 var scenario: Label
 var result_label: Label
@@ -52,7 +52,7 @@ func _ready() -> void:
 	var add_row := HBoxContainer.new()
 	add_row.add_theme_constant_override("separation", 5)
 	column.add_child(add_row)
-	for entry in [["+ Acelerar", ControlKind.ACCELERATE], ["+ Frenar", ControlKind.BRAKE], ["+ Mantener", ControlKind.HOLD]]:
+	for entry in [["+ Acelerar", ControlKind.ACCELERATE], ["+ Frenar", ControlKind.BRAKE], ["+ Mantener", ControlKind.HOLD], ["+ Girar", ControlKind.TURN]]:
 		var add_button := Button.new()
 		add_button.text = entry[0]
 		add_button.pressed.connect(_add_block.bind(entry[1]))
@@ -152,6 +152,7 @@ func _add_block(kind: int) -> void:
 		"kind": kind,
 		"acceleration": CarPhysics.DRIVE_ACCEL if kind == ControlKind.ACCELERATE else CarPhysics.BRAKE_DECEL if kind == ControlKind.BRAKE else 0.0,
 		"duration": 0.5,
+		"angular_speed": 45.0 if kind == ControlKind.TURN else 0.0,
 	})
 	_rebuild_blocks()
 	_emit_blocks()
@@ -162,9 +163,12 @@ func _rebuild_blocks() -> void:
 		child.queue_free()
 	for index in range(blocks.size()):
 		var block: Dictionary = blocks[index]
+		var block_rows := VBoxContainer.new()
+		block_rows.add_theme_constant_override("separation", 4)
+		blocks_list.add_child(block_rows)
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 4)
-		blocks_list.add_child(row)
+		block_rows.add_child(row)
 		var number := Label.new()
 		number.text = "%d" % (index + 1)
 		number.custom_minimum_size.x = 18
@@ -173,18 +177,20 @@ func _rebuild_blocks() -> void:
 		kind_select.add_item("Acelerar", ControlKind.ACCELERATE)
 		kind_select.add_item("Frenar", ControlKind.BRAKE)
 		kind_select.add_item("Mantener", ControlKind.HOLD)
+		kind_select.add_item("Girar", ControlKind.TURN)
 		kind_select.select(int(block.kind))
 		kind_select.custom_minimum_size.x = 108
 		kind_select.item_selected.connect(_set_kind.bind(index))
 		row.add_child(kind_select)
 		var acceleration := SpinBox.new()
-		acceleration.min_value = 0.0 if int(block.kind) == ControlKind.HOLD else 0.1
+		var longitudinal := int(block.kind) in [ControlKind.ACCELERATE, ControlKind.BRAKE]
+		acceleration.min_value = 0.1 if longitudinal else 0.0
 		acceleration.max_value = CarPhysics.DRIVE_ACCEL if int(block.kind) == ControlKind.ACCELERATE else CarPhysics.BRAKE_DECEL
 		acceleration.step = 0.1
 		acceleration.suffix = "a"
 		acceleration.custom_minimum_size.x = 68
 		acceleration.value = float(block.acceleration)
-		acceleration.editable = int(block.kind) != ControlKind.HOLD
+		acceleration.editable = longitudinal
 		acceleration.value_changed.connect(_set_acceleration.bind(index))
 		row.add_child(acceleration)
 		var duration := SpinBox.new()
@@ -207,11 +213,46 @@ func _rebuild_blocks() -> void:
 		delete_button.tooltip_text = "Borrar bloque"
 		delete_button.pressed.connect(_delete_block.bind(index))
 		row.add_child(delete_button)
+		_add_turn_inputs(block_rows, index)
 	if touch_layout:
 		_resize_inputs(blocks_list)
 
+func _add_turn_inputs(block_rows: VBoxContainer, index: int) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 4)
+	block_rows.add_child(row)
+	var angular_speed := float(blocks[index].get("angular_speed", 0.0))
+	var direction := OptionButton.new()
+	direction.add_item("Sin giro")
+	direction.add_item("Izquierda")
+	direction.add_item("Derecha")
+	direction.select(1 if angular_speed < 0.0 else 2 if angular_speed > 0.0 else 0)
+	row.add_child(direction)
+	var rate := SpinBox.new()
+	rate.min_value = 1.0
+	rate.max_value = floorf(rad_to_deg(CarPhysics.MAX_YAW_RATE))
+	rate.step = 1.0
+	rate.value = absf(angular_speed) if angular_speed != 0.0 else 45.0
+	rate.editable = direction.selected != 0
+	rate.custom_minimum_size.x = 78
+	rate.suffix = "°/s"
+	row.add_child(rate)
+	direction.item_selected.connect(func(selected: int) -> void:
+		rate.editable = selected != 0
+		_set_turn_rate(index, selected, rate.value)
+	)
+	rate.value_changed.connect(func(value: float) -> void:
+		_set_turn_rate(index, direction.selected, value)
+	)
+
+func _set_turn_rate(index: int, direction: int, magnitude: float) -> void:
+	blocks[index].angular_speed = magnitude * (0 if direction == 0 else -1 if direction == 1 else 1)
+	_emit_blocks()
+
 func _set_kind(selected: int, index: int) -> void:
 	blocks[index].kind = selected
+	if selected == ControlKind.TURN and is_zero_approx(float(blocks[index].get("angular_speed", 0.0))):
+		blocks[index].angular_speed = 45.0
 	blocks[index].acceleration = CarPhysics.DRIVE_ACCEL if selected == ControlKind.ACCELERATE else CarPhysics.BRAKE_DECEL if selected == ControlKind.BRAKE else 0.0
 	_rebuild_blocks()
 	_emit_blocks()

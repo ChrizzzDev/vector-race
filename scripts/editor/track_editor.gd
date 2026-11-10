@@ -37,7 +37,7 @@ var planning_trajectory: PlanningTrajectoryView
 var planning_route := PackedVector2Array()
 var predicted_result: Dictionary = {}
 var planned_run := false
-var planned_duration := 0.0
+var planning_schedule: PlanningPlan
 var plan_comparison_shown := false
 var attempt: RaceAttempt
 var race_checkpoints: Array[Dictionary] = []
@@ -1643,7 +1643,8 @@ func _start_planning() -> void:
 func _on_plan_blocks_changed(blocks: Array[Dictionary]) -> void:
 	if not planning_mode or planning_challenge == null or planning_prediction == null:
 		return
-	predicted_result = planning_prediction.simulate(track, planning_route, planning_challenge, blocks)
+	planning_schedule = PlanningPlan.new(blocks)
+	predicted_result = planning_prediction.simulate(track, planning_route, planning_challenge, planning_schedule)
 	planning_trajectory.show_prediction(predicted_result)
 	var awards: Dictionary = predicted_result.awards
 	var count := int(awards.time) + int(awards.road) + int(awards.brake) + int(awards.speed)
@@ -1698,13 +1699,8 @@ func _start_drive(source: Control = null) -> void:
 	planned_run = source == planning_panel
 	plan_comparison_shown = false
 	prediction_error_label.visible = false
-	planned_duration = 0.0
-	if planned_run:
-		for block in planning_panel.blocks:
-			planned_duration += float(maxi(1, roundi(float(block.duration) * 60.0))) / 60.0
-		race_car.control_query = Callable(self, "_planned_controls_at")
-	else:
-		race_car.control_query = Callable()
+	if not planned_run:
+		race_car.plan = null
 		planning_trajectory.clear()
 	car.visible = false
 	race_mode = true
@@ -1742,9 +1738,7 @@ func _begin_attempt(points: PackedVector2Array) -> void:
 	road_limits.configure(track)
 	race_car.begin(points)
 	if planned_run and planning_challenge != null:
-		var direction := planning_challenge.initial_velocity.normalized()
-		race_car.physics.reset(planning_challenge.initial_position, atan2(direction.x, -direction.y))
-		race_car.physics.velocity = planning_challenge.initial_velocity
+		race_car.start_plan(planning_schedule, planning_challenge)
 		race_car._update_pose()
 		planning_trajectory.start_real(race_car.physics.position)
 		plan_comparison_shown = false
@@ -1754,22 +1748,6 @@ func _begin_attempt(points: PackedVector2Array) -> void:
 	ghost_car.replay(previous_positions, previous_headings)
 	vector_panel.set_practice(practice_mode)
 	vector_panel.show_attempt(attempt)
-
-func _planned_controls_at(elapsed: float) -> Dictionary:
-	var tick := floori(elapsed * 60.0 + 0.0001)
-	var end_tick := 0
-	for block in planning_panel.blocks:
-		end_tick += maxi(1, roundi(float(block.duration) * 60.0))
-		if tick < end_tick:
-			var kind := int(block.kind)
-			return {
-				"throttle": clampf(float(block.acceleration) / CarPhysics.DRIVE_ACCEL, 0.0, 1.0) if kind == PlanningPanel.ControlKind.ACCELERATE else 0.0,
-				"brake": kind == PlanningPanel.ControlKind.BRAKE,
-				"brake_strength": clampf(float(block.acceleration) / CarPhysics.BRAKE_DECEL, 0.0, 1.0),
-				"steering": 0.0,
-				"drifting": false,
-			}
-	return {"throttle": 0.0, "brake": false, "brake_strength": 1.0, "steering": 0.0, "drifting": false}
 
 func _surface_at_position(point: Vector2) -> SurfaceZoneData:
 	var nearest: SurfaceZoneData
@@ -1835,7 +1813,7 @@ func _on_car_advanced(state: CarPhysics, braking: bool) -> void:
 	if not race_mode or attempt == null or falling:
 		return
 	var previous_progress := attempt.progress
-	var tick_seconds := 1.0 / float(Engine.physics_ticks_per_second)
+	var tick_seconds := race_car.plan.dt if planned_run else 1.0 / float(Engine.physics_ticks_per_second)
 	attempt.observe(state, braking, tick_seconds, road_limits.distance_to_road(state.position))
 	if road_limits.distance_for_road_rule(state.position) > TrackPieceData.ROAD_HALF_WIDTH + TrackRoadLimits.MARGIN:
 		fall_outside_time += tick_seconds
@@ -1868,7 +1846,7 @@ func _on_car_advanced(state: CarPhysics, braking: bool) -> void:
 		if planned_run:
 			_show_plan_comparison()
 		_celebrate_finish(state.position)
-	elif planned_run and attempt.elapsed >= planned_duration - 0.0001:
+	elif planned_run and race_car.plan_tick >= race_car.plan.ticks:
 		race_car.end_drive()
 		_show_plan_comparison()
 
@@ -2051,7 +2029,7 @@ func _archive_attempt() -> void:
 func _restart_attempt(force_start: bool = false) -> void:
 	if not race_mode:
 		return
-	if force_start:
+	if force_start or planned_run:
 		last_checkpoint_snapshot.clear()
 	practice_mode = not last_checkpoint_snapshot.is_empty()
 	checkpoint_hitstop_generation += 1
@@ -2099,7 +2077,7 @@ func _forget_ghost() -> void:
 func _exit_drive() -> void:
 	_clear_race_feedback()
 	race_car.surface_query = Callable()
-	race_car.control_query = Callable()
+	race_car.plan = null
 	planned_run = false
 	prediction_error_label.visible = false
 	planning_trajectory.clear()

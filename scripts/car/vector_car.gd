@@ -22,9 +22,9 @@ var fall_meshes: Array[MeshInstance3D] = []
 var using_imported_model := false
 var vehicle_index := 0
 var surface_query: Callable
-var control_query: Callable
+var plan: PlanningPlan
 var touch_drive: TouchDrive
-var control_time := 0.0
+var plan_tick := 0
 var last_surface: SurfaceZoneData
 var active_pad: SurfaceZoneData
 var pad_remaining := 0.0
@@ -275,7 +275,7 @@ func begin(points: PackedVector2Array) -> void:
 		return
 	var direction := (points[1] - points[0]).normalized()
 	physics.reset(points[0], atan2(direction.x, -direction.y))
-	control_time = 0.0
+	plan_tick = 0
 	last_surface = null
 	active_pad = null
 	pad_remaining = 0.0
@@ -328,7 +328,12 @@ func end_drive() -> void:
 func _physics_process(delta: float) -> void:
 	if not active:
 		return
-	_update_surface_effect(delta)
+	if plan != null:
+		if plan_tick >= plan.ticks:
+			return
+		var steering := step_plan()
+		_publish_step(plan.dt, steering, int(plan.block_at(plan_tick - 1).kind) == PlanningPlan.ControlKind.ACCELERATE)
+		return
 	var throttle := Input.get_action_strength("race_accelerate")
 	var brake_strength := Input.get_action_strength("race_brake")
 	var brake := brake_strength > 0.0
@@ -342,17 +347,32 @@ func _physics_process(delta: float) -> void:
 		drifting = drifting or touch_drive.pressed(touch_drive.drift)
 		if touch_drive.pressed(touch_drive.left) or touch_drive.pressed(touch_drive.right):
 			steering = float(int(touch_drive.pressed(touch_drive.right)) - int(touch_drive.pressed(touch_drive.left)))
-	if control_query.is_valid():
-		var controls: Dictionary = control_query.call(control_time)
-		throttle = float(controls.throttle)
-		brake = bool(controls.brake)
-		steering = float(controls.steering)
-		drifting = bool(controls.drifting)
-		brake_strength = float(controls.brake_strength)
+	_step_controls(delta, throttle, brake, steering, drifting, brake_strength)
+	_publish_step(delta, steering, throttle > 0.0)
+
+func start_plan(schedule: PlanningPlan, challenge: PlanningChallenge) -> void:
+	plan = schedule
+	plan_tick = 0
+	var direction := challenge.initial_velocity.normalized()
+	physics.reset(challenge.initial_position, atan2(direction.x, -direction.y))
+	physics.velocity = challenge.initial_velocity
+
+func step_plan() -> float:
+	var block := plan.block_at(plan_tick)
+	var throttle := clampf(float(block.acceleration) / CarPhysics.DRIVE_ACCEL, 0.0, 1.0) if block.kind == PlanningPlan.ControlKind.ACCELERATE else 0.0
+	var strength := clampf(float(block.acceleration) / CarPhysics.BRAKE_DECEL, 0.0, 1.0)
+	var steering := plan.steering_for(physics, block.angular_speed)
+	_step_controls(plan.dt, throttle, block.kind == PlanningPlan.ControlKind.BRAKE, steering, false, strength)
+	plan_tick += 1
+	return steering
+
+func _step_controls(delta: float, throttle: float, brake: bool, steering: float, drifting: bool, brake_strength: float) -> void:
+	_update_surface_effect(delta)
 	physics.step(delta, throttle, brake, steering, drifting, brake_strength)
-	control_time += delta
+
+func _publish_step(delta: float, steering: float, accelerating: bool) -> void:
 	_update_pose()
-	_update_visuals(delta, steering, throttle > 0.0)
+	_update_visuals(delta, steering, accelerating)
 	_update_skid_feedback()
 	telemetry_updated.emit(physics)
 	physics_advanced.emit(physics, physics.is_braking)

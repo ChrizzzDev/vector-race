@@ -1,13 +1,11 @@
 class_name PlanningPrediction
 extends RefCounted
 
-const PHYSICS_DT := 1.0 / 60.0
 const SAMPLE_TICKS := 6
-const MAX_SECONDS := 60.0
 
 var zones: Array[Dictionary] = []
 
-func simulate(track: TrackData, route: PackedVector2Array, challenge: PlanningChallenge, blocks: Array[Dictionary]) -> Dictionary:
+func simulate(track: TrackData, route: PackedVector2Array, challenge: PlanningChallenge, plan: PlanningPlan) -> Dictionary:
 	zones.clear()
 	for zone in track.surface_zones:
 		var host := _piece_at_cell(track, zone.cell)
@@ -15,9 +13,7 @@ func simulate(track: TrackData, route: PackedVector2Array, challenge: PlanningCh
 			zones.append({"data": zone, "point": zone.anchor(host)})
 	var car := VectorCar.new()
 	car.surface_query = Callable(self, "_surface_at")
-	var direction := challenge.initial_velocity.normalized()
-	car.physics.reset(challenge.initial_position, atan2(direction.x, -direction.y))
-	car.physics.velocity = challenge.initial_velocity
+	car.start_plan(plan, challenge)
 	var road := TrackRoadLimits.new()
 	road.configure(track)
 	var attempt := RaceAttempt.new()
@@ -33,49 +29,39 @@ func simulate(track: TrackData, route: PackedVector2Array, challenge: PlanningCh
 	var accelerations: Array[Vector2] = [car.physics.acceleration]
 	var changes: Array[Dictionary] = []
 	var offroad_index := -1
-	var tick := 0
-	for block in blocks:
-		var kind := int(block.kind)
-		var amount := float(block.acceleration)
-		var duration := float(block.duration)
-		var block_ticks := maxi(1, roundi(duration / PHYSICS_DT))
-		for _step_index in range(block_ticks):
-			if float(tick) * PHYSICS_DT >= MAX_SECONDS or attempt.finished:
-				break
-			var throttle := clampf(amount / CarPhysics.DRIVE_ACCEL, 0.0, 1.0) if kind == PlanningPanel.ControlKind.ACCELERATE else 0.0
-			var braking := kind == PlanningPanel.ControlKind.BRAKE
-			var strength := clampf(amount / CarPhysics.BRAKE_DECEL, 0.0, 1.0)
-			car._update_surface_effect(PHYSICS_DT)
-			car.physics.step(PHYSICS_DT, throttle, braking, 0.0, false, strength)
+	var outside_time := 0.0
+	for block in plan.blocks:
+		while car.plan_tick < int(block.end_tick):
+			car.step_plan()
 			var previous_progress := attempt.progress
 			var road_distance := road.distance_to_road(car.physics.position)
-			attempt.observe(car.physics, braking, PHYSICS_DT, road_distance)
+			attempt.observe(car.physics, car.physics.is_braking, plan.dt, road_distance)
+			var outside := road.distance_for_road_rule(car.physics.position) > TrackPieceData.ROAD_HALF_WIDTH + TrackRoadLimits.MARGIN
+			outside_time = outside_time + plan.dt if outside else 0.0
 			while next_checkpoint < checkpoints.size():
 				var checkpoint: Dictionary = checkpoints[next_checkpoint]
 				if previous_progress >= checkpoint.progress or attempt.progress < checkpoint.progress or road_distance > TrackPieceData.ROAD_HALF_WIDTH:
 					break
 				attempt.time_limit += (checkpoint.data as CheckpointData).bonus_seconds
 				next_checkpoint += 1
-			tick += 1
-			if tick % SAMPLE_TICKS == 0 or attempt.finished:
+			var ended := attempt.finished or outside_time >= TrackRoadLimits.COYOTE_SECONDS
+			var boundary := car.plan_tick == int(block.end_tick)
+			if car.plan_tick % SAMPLE_TICKS == 0 or ended or boundary or (outside and offroad_index < 0):
 				samples.append(car.physics.position)
-				times.append(float(tick) * PHYSICS_DT)
+				times.append(float(car.plan_tick) * plan.dt)
 				headings.append(car.physics.heading)
 				velocities.append(car.physics.velocity)
 				accelerations.append(car.physics.acceleration)
-				if offroad_index < 0 and road.distance_for_road_rule(car.physics.position) > TrackPieceData.ROAD_HALF_WIDTH + TrackRoadLimits.MARGIN:
+				if outside and offroad_index < 0:
 					offroad_index = samples.size() - 1
-		if samples[samples.size() - 1] != car.physics.position:
-			samples.append(car.physics.position)
-			times.append(float(tick) * PHYSICS_DT)
-			headings.append(car.physics.heading)
-			velocities.append(car.physics.velocity)
-			accelerations.append(car.physics.acceleration)
-		changes.append({"index": samples.size() - 1, "time": float(tick) * PHYSICS_DT, "velocity": car.physics.velocity, "acceleration": car.physics.acceleration})
-		if attempt.finished or float(tick) * PHYSICS_DT >= MAX_SECONDS:
+			if ended:
+				break
+		changes.append({"index": samples.size() - 1, "time": float(car.plan_tick) * plan.dt, "velocity": car.physics.velocity, "acceleration": car.physics.acceleration})
+		if attempt.finished or outside_time >= TrackRoadLimits.COYOTE_SECONDS:
 			break
 	var result := {
 		"samples": samples,
+		"tick_positions": attempt.positions,
 		"times": times,
 		"headings": headings,
 		"velocities": velocities,

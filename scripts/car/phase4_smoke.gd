@@ -41,16 +41,37 @@ func _check_scene(editor: Node) -> void:
 	if panel.drive_button.disabled or not markers.guess_marker.visible or not markers.answer_marker.visible:
 		_fail("La respuesta no reveló las marcas ni habilitó la carrera")
 		return
+	var controls: Array[Dictionary] = [
+		{"kind": PlanningPlan.ControlKind.ACCELERATE, "acceleration": 2.0, "duration": 0.3, "angular_speed": -45.0},
+		{"kind": PlanningPlan.ControlKind.BRAKE, "acceleration": 2.0, "duration": 0.3, "angular_speed": 30.0},
+		{"kind": PlanningPlan.ControlKind.TURN, "acceleration": 0.0, "duration": 0.2, "angular_speed": 45.0},
+	]
+	editor.call("_on_plan_blocks_changed", controls)
+	var prediction: Dictionary = editor.get("predicted_result")
+	if is_equal_approx(float(prediction.headings[0]), float(prediction.headings[1])):
+		_fail("El bloque de giro no cambia el rumbo")
+		return
 	editor.call("_drive_from_plan")
 	if not editor.get("race_mode") or not markers.visible:
 		_fail("La carrera no conservó las marcas del plan")
+		return
+	var live := editor.get("race_car") as VectorCar
+	for i in range(prediction.tick_positions.size() - 1):
+		live._physics_process(1.0 / 60.0)
+		if live.physics.position != prediction.tick_positions[i + 1]:
+			_fail("La predicción y la carrera difieren en el tick %d" % (i + 1))
+			return
+	var live_attempt := editor.get("attempt") as RaceAttempt
+	if live_attempt.positions != prediction.tick_positions or live_attempt.medals() != prediction.awards:
+		_fail("El fin del intento o las medallas difieren de la predicción")
 		return
 	editor.call("_exit_drive")
 	if markers.visible or editor.get("race_mode"):
 		_fail("Las marcas no se limpiaron al volver al editor")
 		return
+	await create_timer(0.8, true, false, true).timeout
 	editor.queue_free()
-	await create_timer(0.6).timeout
+	await process_frame
 	print("OK: predicción vectorial, física y flujo de planeación")
 	quit(0)
 
