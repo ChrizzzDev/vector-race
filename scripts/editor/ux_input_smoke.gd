@@ -13,6 +13,17 @@ func _check() -> void:
 	var camera := editor.get("camera") as Camera3D
 	var cell := track.grid_origin + Vector2i(3, 2)
 	var point := camera.unproject_position(Vector3(cell.x + 0.5, 0.0, cell.y + 0.5))
+	_key(KEY_S)
+	if not _require(editor.get("selected_kind") == TrackPieceData.Kind.S_CURVE, "S selecciona la curva en S"):
+		return
+	for kind in [TrackPieceData.Kind.STRAIGHT, TrackPieceData.Kind.LONG_STRAIGHT, TrackPieceData.Kind.WIDE_STRAIGHT, TrackPieceData.Kind.WIDTH_TRANSITION, TrackPieceData.Kind.STRAIGHT]:
+		_key(KEY_1)
+		if not _require(editor.get("selected_kind") == kind, "1 recorre las variantes de recta y vuelve al inicio"):
+			return
+	_key(KEY_F2)
+	if not _require(editor.get("settings_panel").visible, "F2 abre ajustes"):
+		return
+	_key(KEY_F2)
 	_key(KEY_R)
 	if not _require(editor.get("selected_rotation") == 1, "R gira la pieza"):
 		return
@@ -43,6 +54,9 @@ func _check() -> void:
 		if not _require(selected.using_imported_model and selected.wheel_spinners.size() == 4, "GLB y ruedas de " + CarCatalog.NAMES[index]):
 			return
 	editor.call("_load_track", "res://tracks/primer_tramo.tres")
+	_key(KEY_F4)
+	if not _require(editor.get("car").visible, "F4 prueba el recorrido"):
+		return
 	_key(KEY_F5)
 	var race_car := editor.get("race_car") as VectorCar
 	if not _require(race_car.active, "F5 inicia conducción desde el editor"):
@@ -59,6 +73,10 @@ func _check() -> void:
 	if not _require(Input.is_action_pressed("race_brake") and not Input.is_action_pressed("race_exit"), "el gatillo izquierdo frena sin salir"):
 		return
 	_axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
+	editor.set("last_checkpoint_snapshot", {"position": Vector2.ZERO})
+	_key(KEY_R, true)
+	if not _require(editor.get("last_checkpoint_snapshot").is_empty(), "Mayús + R reinicia desde salida"):
+		return
 	_joy(JOY_BUTTON_Y)
 	var hud := editor.get("vector_panel") as VectorPanel
 	if not _require(hud.teacher_panel.visible, "Y alterna modo profesor"):
@@ -97,10 +115,11 @@ func _check() -> void:
 	print("OK: teclado, cursor de mando, garaje, conducción analógica y multitáctil")
 	quit()
 
-func _key(code: Key) -> void:
+func _key(code: Key, shift: bool = false) -> void:
 	var event := InputEventKey.new()
 	event.keycode = code
 	event.physical_keycode = code
+	event.shift_pressed = shift
 	_tap(event)
 
 func _joy(button: JoyButton) -> void:
