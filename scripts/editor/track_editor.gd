@@ -1659,7 +1659,7 @@ func _on_plan_blocks_changed(blocks: Array[Dictionary]) -> void:
 		return
 	planning_schedule = PlanningPlan.new(blocks)
 	predicted_result = planning_prediction.simulate(track, planning_route, planning_challenge, planning_schedule)
-	planning_trajectory.show_prediction(predicted_result)
+	planning_trajectory.show_prediction(predicted_result, vehicle_index)
 	planning_panel.show_prediction_status(predicted_result)
 
 func _propose_auto_brake() -> void:

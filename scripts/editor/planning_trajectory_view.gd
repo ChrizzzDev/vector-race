@@ -14,7 +14,8 @@ var hover_label: Label
 var leaders: Array[PackedVector2Array] = []
 var turn_root: Node3D
 var normal_material: StandardMaterial3D
-var final_ghost: GhostCar
+var final_ghost: Node3D
+var ghost_vehicle := -1
 var cyan_material: StandardMaterial3D
 var red_material: StandardMaterial3D
 var cyan_glow: StandardMaterial3D
@@ -47,7 +48,7 @@ func _ready() -> void:
 	hover_card.hide()
 	turn_root = Node3D.new()
 	add_child(turn_root)
-	final_ghost = GhostCar.new()
+	final_ghost = Node3D.new()
 	add_child(final_ghost)
 	cyan_material = _line_material(UITheme.CYAN)
 	red_material = _line_material(UITheme.error_color())
@@ -63,7 +64,7 @@ func set_teacher_mode(enabled: bool) -> void:
 	if turn_root != null:
 		turn_root.visible = enabled
 
-func show_prediction(result: Dictionary) -> void:
+func show_prediction(result: Dictionary, vehicle_index: int) -> void:
 	clear()
 	var samples: PackedVector2Array = result.samples
 	if samples.size() < 2:
@@ -119,9 +120,42 @@ func show_prediction(result: Dictionary) -> void:
 		card.set_meta("sample", index)
 		change_cards.append(card)
 	turn_root.visible = teacher_mode
-	var headings: PackedFloat32Array = result.headings
-	final_ghost.replay(PackedVector2Array([samples[0], samples[samples.size() - 1]]), PackedFloat32Array([headings[0], headings[headings.size() - 1]]))
-	final_ghost.advance()
+	_show_final_ghost(result, vehicle_index)
+
+func _show_final_ghost(result: Dictionary, vehicle_index: int) -> void:
+	if ghost_vehicle != vehicle_index:
+		for child in final_ghost.get_children():
+			final_ghost.remove_child(child)
+			child.queue_free()
+		var model := CarCatalog.instantiate(vehicle_index)
+		if model == null:
+			ghost_vehicle = -1
+			return
+		model.scale = Vector3.ONE * CarCatalog.race_scale(vehicle_index)
+		model.rotation.y = PI
+		_fade_model(model)
+		final_ghost.add_child(model)
+		ghost_vehicle = vehicle_index
+	var point: Vector2 = result.samples[-1]
+	var velocity: Vector2 = result.velocities[-1]
+	var heading: float = result.headings[-1]
+	if velocity.length_squared() > 0.000001:
+		heading = atan2(velocity.x, -velocity.y)
+	final_ghost.position = Vector3(point.x, 0.0, point.y)
+	final_ghost.rotation.y = -heading
+	final_ghost.show()
+
+func _fade_model(node: Node) -> void:
+	if node is MeshInstance3D and node.mesh != null:
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		for i in range(node.mesh.get_surface_count()):
+			var material := node.get_active_material(i) as BaseMaterial3D
+			var translucent := material.duplicate() as BaseMaterial3D if material != null else StandardMaterial3D.new()
+			translucent.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			translucent.albedo_color = Color(translucent.albedo_color, translucent.albedo_color.a * 0.42)
+			node.set_surface_override_material(i, translucent)
+	for child in node.get_children():
+		_fade_model(child)
 
 func clear() -> void:
 	visible = false
@@ -133,7 +167,7 @@ func clear() -> void:
 	real_times.clear()
 	next_real_sample = 0.1
 	if final_ghost != null:
-		final_ghost.stop()
+		final_ghost.hide()
 	if seconds_root != null:
 		for child in seconds_root.get_children():
 			seconds_root.remove_child(child)
