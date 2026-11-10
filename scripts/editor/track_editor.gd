@@ -4,6 +4,11 @@ const GARAGE_CONFIG := "user://garage.cfg"
 const SAVE_DIR := "user://tracks"
 const PRESET_DIR := "res://tracks"
 const PIECE_NAMES := ["Recta", "Curva 90°", "Curva amplia", "Salida", "Meta", "Checkpoint", "Borrar", "Impulso", "Aceite", "Arena"]
+const STRAIGHT_VARIANTS := [
+	TrackPieceData.Kind.STRAIGHT, TrackPieceData.Kind.LONG_STRAIGHT,
+	TrackPieceData.Kind.WIDE_STRAIGHT, TrackPieceData.Kind.WIDTH_TRANSITION,
+]
+const STRAIGHT_NAMES := ["Recta", "Recta larga", "Recta ancha", "Transición de ancho"]
 const PIECE_BAR_ORDER := [0, 1, 2, 100, 3, 4, 5, 7, 8, 9, 6]
 const PIECE_BAR_WIDTH := 1120.0
 const EDITOR_MARGIN := 16.0
@@ -327,13 +332,15 @@ func _build_ui() -> void:
 	controls_dialog.ok_button_text = "Listo"
 	controls_dialog.theme = ui_theme
 	controls_dialog.dialog_text = """TECLADO Y RATÓN
-1–9 / 0 · elegir pieza o borrar     R · girar pieza
+1 · variantes de recta     2–9 / 0 · piezas, zonas y borrar
+S · curva en S     R · girar pieza
 Clic · colocar     Clic derecho · borrar
 Rueda · zoom     Alt + arrastrar · mover vista
 Ctrl + S · guardar     Ctrl + O · cargar mi pista
-G · garaje     F5 · conducir     F6 · planear     F3 · diagnóstico
+G · garaje     F2 · ajustes     F3 · diagnóstico
+F4 · probar recorrido     F5 · conducir     F6 · planear     F7 · cargar circuito
 En carrera: WASD o flechas · conducir     Espacio · derrapar
-R · reiniciar     Mantén R · desde salida     Tab · profesor     Esc · salir
+R · reiniciar     Mayús + R / mantener R · desde salida     Tab · profesor     Esc · salir
 
 MANDO (NOMBRES TIPO XBOX)
 Cruceta y A · menús     View/Select · cursor de pista
@@ -351,14 +358,15 @@ En carrera, puedes sostener dirección y acelerador a la vez."""
 	top_row.add_child(preset_select)
 	var preset_button := Button.new()
 	preset_button.text = "Cargar"
+	preset_button.tooltip_text = "Cargar circuito seleccionado (F7)"
 	UITheme.accent_button(preset_button, UITheme.BLUE)
 	preset_button.pressed.connect(_load_preset)
 	top_row.add_child(preset_button)
 	var settings_button := Button.new()
 	settings_button.text = "⚙"
-	settings_button.tooltip_text = "Ajustes"
+	settings_button.tooltip_text = "Ajustes (F2)"
 	settings_button.custom_minimum_size.x = 42
-	settings_button.pressed.connect(func() -> void: settings_panel.visible = not settings_panel.visible)
+	settings_button.pressed.connect(_toggle_settings)
 	top_row.add_child(settings_button)
 	var rotate_button := Button.new()
 	rotate_button.text = "↻"
@@ -405,7 +413,7 @@ En carrera, puedes sostener dirección y acelerador a la vez."""
 	editor_actions.theme = ui_theme
 	editor_actions.add_theme_constant_override("separation", 9)
 	layer.add_child(editor_actions)
-	_add_editor_action("Probar recorrido", UITheme.BLUE, _preview_route)
+	_add_editor_action("Probar recorrido · F4", UITheme.BLUE, _preview_route)
 	_add_editor_action("Conducir directo · F5", UITheme.LIME, _start_direct_drive)
 	_add_editor_action("Planear y conducir · F6", UITheme.LILAC, _start_planning)
 	_show_validation()
@@ -650,9 +658,9 @@ func _build_piece_bar(layer: CanvasLayer) -> void:
 		if i == 3:
 			var s_card := PieceCard.new()
 			s_card.piece_kind = TrackPieceData.Kind.S_CURVE
-			s_card.hotkey = -1
+			s_card.shortcut_label = "S"
 			s_card.title = "Curva S"
-			s_card.tooltip_text = "Curva en S"
+			s_card.tooltip_text = "Curva en S (S)"
 			s_card.pressed.connect(_select_extra_piece.bind(TrackPieceData.Kind.S_CURVE))
 			piece_row.add_child(s_card)
 			piece_buttons.append(s_card)
@@ -730,10 +738,8 @@ func _build_straight_variant_menu(card: PieceCard) -> void:
 		style.border_color = UITheme.GOLD if state == "hover" else UITheme.CYAN
 		style.set_border_width_all(1)
 		more_pieces_menu.add_theme_stylebox_override(state, style)
-	more_pieces_menu.get_popup().add_item("Recta", TrackPieceData.Kind.STRAIGHT)
-	more_pieces_menu.get_popup().add_item("Recta larga", TrackPieceData.Kind.LONG_STRAIGHT)
-	more_pieces_menu.get_popup().add_item("Recta ancha", TrackPieceData.Kind.WIDE_STRAIGHT)
-	more_pieces_menu.get_popup().add_item("Transición de ancho", TrackPieceData.Kind.WIDTH_TRANSITION)
+	for i in range(STRAIGHT_VARIANTS.size()):
+		more_pieces_menu.get_popup().add_item(STRAIGHT_NAMES[i], STRAIGHT_VARIANTS[i])
 	more_pieces_menu.get_popup().id_pressed.connect(_select_extra_piece)
 	card.add_child(more_pieces_menu)
 
@@ -846,15 +852,19 @@ func _update_piece_buttons() -> void:
 		if animation != null:
 			animation.set_selected(PIECE_BAR_ORDER[i] == selected_index)
 		piece_buttons[i].set_selected_visual(PIECE_BAR_ORDER[i] == selected_index)
+	var variant := STRAIGHT_VARIANTS.find(selected_kind)
+	piece_buttons[0].title = STRAIGHT_NAMES[variant] if variant >= 0 else STRAIGHT_NAMES[0]
+	piece_buttons[0].tooltip_text = "%s · 1 cambia de variante" % piece_buttons[0].title
+	piece_buttons[0].queue_redraw()
 	if more_pieces_menu != null:
-		more_pieces_menu.tooltip_text = "Variante: %s" % ("larga" if selected_kind == TrackPieceData.Kind.LONG_STRAIGHT else "ancha" if selected_kind == TrackPieceData.Kind.WIDE_STRAIGHT else "transición" if selected_kind == TrackPieceData.Kind.WIDTH_TRANSITION else "normal")
+		more_pieces_menu.tooltip_text = "Variantes de recta (1)"
 
 func _selected_toolbar_index() -> int:
 	if selected_kind >= 0 and selected_kind <= TrackPieceData.Kind.FINISH:
 		return selected_kind
 	if selected_kind == TrackPieceData.Kind.S_CURVE:
 		return 100
-	if selected_kind in [TrackPieceData.Kind.LONG_STRAIGHT, TrackPieceData.Kind.WIDE_STRAIGHT, TrackPieceData.Kind.WIDTH_TRANSITION]:
+	if selected_kind in STRAIGHT_VARIANTS:
 		return 0
 	if selected_kind == -1:
 		return 6
@@ -1060,9 +1070,13 @@ func _input(event: InputEvent) -> void:
 		elif event.is_action_pressed("race_exit"):
 			_exit_drive()
 		elif event.is_action_pressed("race_restart"):
-			r_held = true
-			r_long_triggered = false
-			r_hold_started_msec = Time.get_ticks_msec()
+			if event is InputEventKey and event.shift_pressed:
+				r_held = false
+				_restart_attempt(true)
+			else:
+				r_held = true
+				r_long_triggered = false
+				r_hold_started_msec = Time.get_ticks_msec()
 		elif event.is_action_released("race_restart"):
 			if r_held and not r_long_triggered:
 				_restart_attempt()
@@ -1125,6 +1139,9 @@ func _apply_vehicle(index: int) -> void:
 	race_car.set_vehicle(index)
 	car.set_vehicle(index)
 
+func _toggle_settings() -> void:
+	settings_panel.visible = not settings_panel.visible
+
 func _show_controls() -> void:
 	controls_dialog.popup_centered()
 
@@ -1179,7 +1196,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.keycode == KEY_R:
 			_rotate_piece()
 			get_viewport().set_input_as_handled()
-		elif event.keycode >= KEY_1 and event.keycode <= KEY_9:
+		elif event.keycode == KEY_1:
+			var variant := STRAIGHT_VARIANTS.find(selected_kind)
+			_select_extra_piece(STRAIGHT_VARIANTS[(variant + 1) % STRAIGHT_VARIANTS.size()])
+			get_viewport().set_input_as_handled()
+		elif event.keycode >= KEY_2 and event.keycode <= KEY_9:
 			_on_piece_selected(event.keycode - KEY_1)
 			get_viewport().set_input_as_handled()
 		elif event.keycode == KEY_0:
@@ -1190,6 +1211,18 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		elif event.ctrl_pressed and event.keycode == KEY_O:
 			_load_user_track()
+			get_viewport().set_input_as_handled()
+		elif event.keycode == KEY_S and not event.ctrl_pressed and not event.alt_pressed:
+			_select_extra_piece(TrackPieceData.Kind.S_CURVE)
+			get_viewport().set_input_as_handled()
+		elif event.keycode == KEY_F2:
+			_toggle_settings()
+			get_viewport().set_input_as_handled()
+		elif event.keycode == KEY_F4:
+			_preview_route()
+			get_viewport().set_input_as_handled()
+		elif event.keycode == KEY_F7:
+			_load_preset()
 			get_viewport().set_input_as_handled()
 		elif event.keycode == KEY_F1:
 			_show_controls()

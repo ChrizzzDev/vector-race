@@ -3,6 +3,7 @@ extends Button
 
 var piece_kind := TrackPieceData.Kind.STRAIGHT
 var hotkey := 1
+var shortcut_label := ""
 var title := "Recta"
 var selected_visual := false
 var hovering := false
@@ -38,9 +39,10 @@ func _draw() -> void:
 	if has_focus():
 		draw_style_box(UITheme.focus_ring(), Rect2(0, 0, 116, 98))
 	var font := UITheme.DISPLAY_FONT
-	if hotkey >= 0:
+	var key := shortcut_label if not shortcut_label.is_empty() else str(hotkey)
+	if hotkey >= 0 or not shortcut_label.is_empty():
 		draw_circle(Vector2(15, 15), 10, UITheme.OUTLINE, true, -1.0, true)
-		draw_string(font, Vector2(5, 20), str(hotkey), HORIZONTAL_ALIGNMENT_CENTER, 20, 14, UITheme.INK)
+		draw_string(font, Vector2(5, 20), key, HORIZONTAL_ALIGNMENT_CENTER, 20, 14, UITheme.INK)
 	if piece_kind <= -3:
 		_draw_surface_icon()
 	elif piece_kind == -2:
@@ -53,7 +55,8 @@ func _draw() -> void:
 		draw_line(Vector2(76, 35), Vector2(42, 65), UITheme.OUTLINE, 8, true)
 	else:
 		_draw_path_icon()
-	draw_string(font, Vector2(8, 89), title, HORIZONTAL_ALIGNMENT_CENTER, 100, 16, UITheme.OUTLINE)
+	var title_size := 13 if title.length() > 13 else 16
+	draw_string(font, Vector2(6, 89), title, HORIZONTAL_ALIGNMENT_CENTER, 104, title_size, UITheme.OUTLINE)
 
 func _draw_surface_icon() -> void:
 	var center := Vector2(58, 51)

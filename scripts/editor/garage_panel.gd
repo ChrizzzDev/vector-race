@@ -57,11 +57,15 @@ func _ready() -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	column.add_child(row)
-	UITheme.accent_button(_add_button(row, "◀", _cycle.bind(-1)), UITheme.BLUE)
+	var previous := _add_button(row, "◀", _cycle.bind(-1))
+	previous.tooltip_text = "Carro anterior (←)"
+	UITheme.accent_button(previous, UITheme.BLUE)
 	title = _label("", 32, UITheme.OUTLINE)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(title)
-	UITheme.accent_button(_add_button(row, "▶", _cycle.bind(1)), UITheme.BLUE)
+	var next := _add_button(row, "▶", _cycle.bind(1))
+	next.tooltip_text = "Carro siguiente (→)"
+	UITheme.accent_button(next, UITheme.BLUE)
 	var note := Label.new()
 	note.text = "Todos los carros comparten la misma física."
 	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -72,6 +76,7 @@ func _ready() -> void:
 	column.add_child(actions)
 	_add_button(actions, "Volver", _close)
 	confirm = _add_button(actions, "Usar este carro", _confirm)
+	confirm.tooltip_text = "Confirmar carro (Enter)"
 	UITheme.accent_button(confirm, UITheme.LIME)
 	confirm.add_theme_font_size_override("font_size", 22)
 	confirm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
