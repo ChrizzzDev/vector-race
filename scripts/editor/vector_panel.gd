@@ -10,6 +10,8 @@ var medal_icons: Array[Label] = []
 var medal_lit := [false, false, false, false]
 var teacher_panel: PanelContainer
 var teacher_scroll: ScrollContainer
+var race_column: VBoxContainer
+var teacher_index: int
 var position_value: Label
 var velocity_value: Label
 var acceleration_value: Label
@@ -35,6 +37,7 @@ func _ready() -> void:
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 8)
 	add_child(column)
+	race_column = column
 	column.add_child(UITheme.badge("EN CARRERA", UITheme.GOLD, 25))
 	practice_label = Label.new()
 	practice_label.text = "PRÁCTICA · sin medallas · reinicia desde salida"
@@ -124,6 +127,7 @@ func _build_teacher(column: VBoxContainer) -> void:
 	teacher_panel.hide()
 	teacher_panel.add_theme_stylebox_override("panel", UITheme.make_inset_style())
 	column.add_child(teacher_panel)
+	teacher_index = teacher_panel.get_index()
 	var content := VBoxContainer.new()
 	content.add_theme_constant_override("separation", 5)
 	teacher_panel.add_child(content)
@@ -176,7 +180,20 @@ func _teacher_label(parent: VBoxContainer, font_size: int, tint: Color) -> Label
 	return label
 
 func set_touch_layout(touch: bool) -> void:
-	teacher_scroll.custom_minimum_size.y = 186.0 if touch else 222.0
+	if touch and teacher_panel.get_parent() == race_column:
+		teacher_panel.top_level = true
+		teacher_panel.reparent(self, false)
+		reset_size.call_deferred()
+	elif not touch and teacher_panel.get_parent() == self:
+		teacher_panel.reparent(race_column, false)
+		teacher_panel.top_level = false
+		race_column.move_child(teacher_panel, teacher_index)
+		reset_size.call_deferred()
+	if touch:
+		var viewport_width := get_viewport().get_visible_rect().size.x
+		teacher_panel.position = Vector2(viewport_width - 326.0, 211.0)
+		teacher_panel.size = Vector2(310.0, 0.0)
+	teacher_scroll.custom_minimum_size.y = 202.0 if touch else 222.0
 	teacher_button.text = "Modo profesor" if touch else "Modo profesor (Tab)"
 	restart_button.text = "Reiniciar" if touch else "Reiniciar (R)"
 	exit_button.text = "Volver al editor" if touch else "Volver al editor (Esc)"
@@ -217,7 +234,7 @@ func show_checkpoint_split(value: String, better: bool) -> void:
 	create_tween().tween_property(split_label, "modulate:a", 0.0, 0.85).set_delay(0.65)
 
 func show_state(state: CarPhysics) -> void:
-	var slip_text := "Espacio" if state.handbrake_skid else "agarre insuficiente" if state.is_skidding else "con agarre"
+	var slip_text := "derrape" if state.handbrake_skid else "agarre insuficiente" if state.is_skidding else "con agarre"
 	var drive_text := "pausa antes de reversa" if state.reverse_pause_remaining > 0.0 else "reversa" if state.reverse_engaged else "frenando" if state.is_braking else "avance"
 	var stopping_distance := state.stopping_distance()
 	var stopping_text := "∞ (el pad supera el freno)" if is_inf(stopping_distance) else "%.2f celdas" % stopping_distance
