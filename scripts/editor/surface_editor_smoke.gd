@@ -7,7 +7,7 @@ func _initialize() -> void:
 
 func _check(editor: Node) -> void:
 	editor.call("_load_track", "res://tracks/01_facil.tres")
-	editor.call("_on_piece_selected", 7)
+	editor.call("_select_tool", TrackEditorTools.BOOST)
 	editor.call("_place_surface", Vector2i(5, 6))
 	var track := editor.get("track") as TrackData
 	assert(track.surface_zones.size() == 1)

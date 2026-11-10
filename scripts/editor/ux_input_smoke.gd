@@ -88,11 +88,18 @@ func _check() -> void:
 	track = editor.get("track") as TrackData
 	cell = track.grid_origin
 	point = camera.unproject_position(Vector3(cell.x + 0.5, 0.0, cell.y + 0.5))
-	editor.call("_on_piece_selected", 0)
+	editor.call("_select_tool", TrackPieceData.Kind.STRAIGHT)
 	var pieces_before := track.pieces.size()
 	_touch(0, true, point)
 	_touch(0, false, point)
 	if not _require(track.pieces.size() == pieces_before + 1 and editor.get("compact_picker").is_visible_in_tree(), "toque coloca una pieza y activa la barra compacta"):
+		return
+	var picker := editor.get("compact_picker") as OptionButton
+	for index in range(picker.item_count):
+		if picker.get_item_metadata(index) == TrackEditorTools.ERASE:
+			picker.item_selected.emit(index)
+			break
+	if not _require(editor.get("selected_kind") == TrackEditorTools.ERASE, "la barra compacta selecciona Borrar"):
 		return
 	editor.call("_load_track", "res://tracks/primer_tramo.tres")
 	_key(KEY_F5)

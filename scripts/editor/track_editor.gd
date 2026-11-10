@@ -3,14 +3,8 @@ extends Node3D
 const GARAGE_CONFIG := "user://garage.cfg"
 const SAVE_DIR := "user://tracks"
 const PRESET_DIR := "res://tracks"
-const PIECE_NAMES := ["Recta", "Curva 90°", "Curva amplia", "Salida", "Meta", "Checkpoint", "Borrar", "Impulso", "Aceite", "Arena"]
-const STRAIGHT_VARIANTS := [
-	TrackPieceData.Kind.STRAIGHT, TrackPieceData.Kind.LONG_STRAIGHT,
-	TrackPieceData.Kind.WIDE_STRAIGHT, TrackPieceData.Kind.WIDTH_TRANSITION,
-]
-const STRAIGHT_NAMES := ["Recta", "Recta larga", "Recta ancha", "Transición de ancho"]
-const PIECE_BAR_ORDER := [0, 1, 2, 100, 3, 4, 5, 7, 8, 9, 6]
 const PIECE_BAR_WIDTH := 1120.0
+const PIECE_SEPARATOR_WIDTH := 8.0
 const EDITOR_MARGIN := 16.0
 
 var track := TrackData.new()
@@ -114,7 +108,7 @@ var preset_select: OptionButton
 var piece_buttons: Array[PieceCard] = []
 var more_pieces_menu: MenuButton
 var more_pieces_anchor: Control
-var piece_separators: Array[ColorRect] = []
+var straight_card: PieceCard
 var bottom_bar: CutPanel
 var bottom_bar_home := Vector2.ZERO
 var bar_tween: Tween
@@ -622,7 +616,11 @@ func _layout_floating_ui() -> void:
 		button.text = button.text.get_slice(" · ", 0) if touch_available else button.text
 	vector_panel.set_touch_layout(touch_available)
 	planning_panel.set_touch_layout(touch_available)
-	var card_width := maxf(52.0, (bar_width - 56.0 - 12.0 * 6.0 - 16.0) / 11.0)
+	var card_count := piece_buttons.size()
+	var row_count := piece_row.get_child_count()
+	var gaps := (row_count - 1) * piece_row.get_theme_constant("separation")
+	var separators := (row_count - card_count) * PIECE_SEPARATOR_WIDTH
+	var card_width := maxf(52.0, (bar_width - 56.0 - gaps - separators) / card_count)
 	var card_height := 56.0 if touch_available else clampf(card_width / 103.0 * 98.0, 72.0, 98.0)
 	if more_pieces_anchor != null:
 		more_pieces_anchor.custom_minimum_size = Vector2(card_width, card_height)
@@ -654,30 +652,21 @@ func _build_piece_bar(layer: CanvasLayer) -> void:
 	piece_row.add_theme_constant_override("separation", 6)
 	bottom_bar.add_child(piece_row)
 	_build_compact_piece_picker()
-	for i in [0, 1, 2, 3, 4, 5, 7, 8, 9, 6]:
-		if i == 3:
-			var s_card := PieceCard.new()
-			s_card.piece_kind = TrackPieceData.Kind.S_CURVE
-			s_card.shortcut_label = "S"
-			s_card.title = "Curva S"
-			s_card.tooltip_text = "Curva en S (S)"
-			s_card.pressed.connect(_select_extra_piece.bind(TrackPieceData.Kind.S_CURVE))
-			piece_row.add_child(s_card)
-			piece_buttons.append(s_card)
-		if i in [7, 6]:
+	for tool in TrackEditorTools.TOOLBAR:
+		if tool.get("separator_before", false):
 			var separator := ColorRect.new()
 			separator.color = Color("7758a7")
-			separator.custom_minimum_size.x = 8.0
+			separator.custom_minimum_size.x = PIECE_SEPARATOR_WIDTH
 			separator.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			piece_row.add_child(separator)
-			piece_separators.append(separator)
 		var card := PieceCard.new()
-		card.piece_kind = i if i <= TrackPieceData.Kind.FINISH else -2 if i == 5 else -1 if i == 6 else -(i - 4)
-		card.hotkey = 0 if i == 6 else i + 1 if i <= 5 else i
-		card.title = PIECE_NAMES[i]
-		card.tooltip_text = "%s · tecla %d" % [card.title, card.hotkey]
-		card.pressed.connect(_on_piece_selected.bind(i))
-		if i == 0:
+		card.piece_kind = tool.kind
+		card.shortcut_label = OS.get_keycode_string(tool.key)
+		card.title = tool.title
+		card.tooltip_text = "%s · %s" % [card.title, card.shortcut_label]
+		card.pressed.connect(_select_tool.bind(tool.kind))
+		if tool.kind == TrackPieceData.Kind.STRAIGHT:
+			straight_card = card
 			more_pieces_anchor = Control.new()
 			more_pieces_anchor.custom_minimum_size = Vector2(103, 98)
 			more_pieces_anchor.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -700,19 +689,13 @@ func _build_compact_piece_picker() -> void:
 	compact_picker.add_theme_font_size_override("font_size", 20)
 	compact_picker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	compact_piece_row.add_child(compact_picker)
-	for index in [0, 1, 2, 3, 4, 5, 7, 8, 9, 6]:
-		compact_picker.add_item(PIECE_NAMES[index], index)
+	for tool in TrackEditorTools.TOOLBAR:
+		_add_compact_tool(tool)
 	compact_picker.add_separator()
-	compact_picker.add_item("Curva en S", 100)
-	compact_picker.add_item("Recta larga", 101)
-	compact_picker.add_item("Recta ancha", 102)
-	compact_picker.add_item("Transición de ancho", 103)
+	for variant in TrackEditorTools.STRAIGHT_VARIANTS.slice(1):
+		_add_compact_tool(variant)
 	compact_picker.item_selected.connect(func(index: int) -> void:
-		var id := compact_picker.get_item_id(index)
-		if id < 100:
-			_on_piece_selected(id)
-		else:
-			_select_extra_piece([TrackPieceData.Kind.S_CURVE, TrackPieceData.Kind.LONG_STRAIGHT, TrackPieceData.Kind.WIDE_STRAIGHT, TrackPieceData.Kind.WIDTH_TRANSITION][id - 100])
+		_select_tool(compact_picker.get_item_metadata(index))
 	)
 	var rotate := Button.new()
 	rotate.text = "Girar ↻"
@@ -720,6 +703,10 @@ func _build_compact_piece_picker() -> void:
 	rotate.custom_minimum_size = Vector2(100, 56)
 	rotate.pressed.connect(_rotate_piece)
 	compact_piece_row.add_child(rotate)
+
+func _add_compact_tool(tool: Dictionary) -> void:
+	compact_picker.add_item(tool.title)
+	compact_picker.set_item_metadata(compact_picker.item_count - 1, tool.kind)
 
 func _build_straight_variant_menu(card: PieceCard) -> void:
 	more_pieces_menu = MenuButton.new()
@@ -738,9 +725,9 @@ func _build_straight_variant_menu(card: PieceCard) -> void:
 		style.border_color = UITheme.GOLD if state == "hover" else UITheme.CYAN
 		style.set_border_width_all(1)
 		more_pieces_menu.add_theme_stylebox_override(state, style)
-	for i in range(STRAIGHT_VARIANTS.size()):
-		more_pieces_menu.get_popup().add_item(STRAIGHT_NAMES[i], STRAIGHT_VARIANTS[i])
-	more_pieces_menu.get_popup().id_pressed.connect(_select_extra_piece)
+	for variant in TrackEditorTools.STRAIGHT_VARIANTS:
+		more_pieces_menu.get_popup().add_item(variant.title, variant.kind)
+	more_pieces_menu.get_popup().id_pressed.connect(_select_tool)
 	card.add_child(more_pieces_menu)
 
 func _animate_piece_bar(show: bool) -> void:
@@ -838,44 +825,58 @@ func _install_button_motion(root: Node) -> void:
 		_install_button_motion(child)
 
 func _update_piece_buttons() -> void:
-	var selected_index := _selected_toolbar_index()
-	var compact_id := selected_index
-	match selected_kind:
-		TrackPieceData.Kind.LONG_STRAIGHT: compact_id = 101
-		TrackPieceData.Kind.WIDE_STRAIGHT: compact_id = 102
-		TrackPieceData.Kind.WIDTH_TRANSITION: compact_id = 103
-	var compact_index := compact_picker.get_item_index(compact_id)
-	if compact_index >= 0:
-		compact_picker.select(compact_index)
-	for i in range(piece_buttons.size()):
-		var animation := piece_buttons[i].get_node_or_null("ButtonMotion") as ButtonMotion
+	for i in range(compact_picker.item_count):
+		if compact_picker.get_item_metadata(i) == selected_kind:
+			compact_picker.select(i)
+			break
+	var variant_index := _straight_variant_index()
+	var toolbar_kind := TrackPieceData.Kind.STRAIGHT if variant_index >= 0 else selected_kind
+	for card in piece_buttons:
+		var selected := card.piece_kind == toolbar_kind
+		var animation := card.get_node_or_null("ButtonMotion") as ButtonMotion
 		if animation != null:
-			animation.set_selected(PIECE_BAR_ORDER[i] == selected_index)
-		piece_buttons[i].set_selected_visual(PIECE_BAR_ORDER[i] == selected_index)
-	var variant := STRAIGHT_VARIANTS.find(selected_kind)
-	piece_buttons[0].title = STRAIGHT_NAMES[variant] if variant >= 0 else STRAIGHT_NAMES[0]
-	piece_buttons[0].tooltip_text = "%s · 1 cambia de variante" % piece_buttons[0].title
-	piece_buttons[0].queue_redraw()
-	if more_pieces_menu != null:
-		more_pieces_menu.tooltip_text = "Variantes de recta (1)"
+			animation.set_selected(selected)
+		card.set_selected_visual(selected)
+	var variants := TrackEditorTools.STRAIGHT_VARIANTS
+	straight_card.title = variants[maxi(variant_index, 0)].title
+	straight_card.tooltip_text = "%s · %s cambia de variante" % [straight_card.title, straight_card.shortcut_label]
+	straight_card.queue_redraw()
+	more_pieces_menu.tooltip_text = "Variantes de recta (%s)" % straight_card.shortcut_label
 
-func _selected_toolbar_index() -> int:
-	if selected_kind >= 0 and selected_kind <= TrackPieceData.Kind.FINISH:
-		return selected_kind
-	if selected_kind == TrackPieceData.Kind.S_CURVE:
-		return 100
-	if selected_kind in STRAIGHT_VARIANTS:
-		return 0
-	if selected_kind == -1:
-		return 6
-	if selected_kind == -2:
-		return 5
-	return 4 - selected_kind if selected_kind < -2 else -99
+func _straight_variant_index() -> int:
+	var variants := TrackEditorTools.STRAIGHT_VARIANTS
+	for i in range(variants.size()):
+		if variants[i].kind == selected_kind:
+			return i
+	return -1
 
-func _select_extra_piece(kind: int) -> void:
+func _select_tool(kind: int) -> void:
 	selected_kind = kind
 	_update_piece_buttons()
 	_update_ghost()
+
+func _cycle_toolbar(step: int) -> void:
+	var toolbar := TrackEditorTools.TOOLBAR
+	var kind := TrackPieceData.Kind.STRAIGHT if _straight_variant_index() >= 0 else selected_kind
+	for i in range(toolbar.size()):
+		if toolbar[i].kind == kind:
+			_select_tool(toolbar[posmod(i + step, toolbar.size())].kind)
+			return
+
+func _select_tool_shortcut(event: InputEventKey) -> bool:
+	if event.ctrl_pressed or event.alt_pressed or event.meta_pressed:
+		return false
+	for tool in TrackEditorTools.TOOLBAR:
+		if tool.key != event.keycode:
+			continue
+		if tool.kind == TrackPieceData.Kind.STRAIGHT:
+			var variants := TrackEditorTools.STRAIGHT_VARIANTS
+			var next := (_straight_variant_index() + 1) % variants.size()
+			_select_tool(variants[next].kind)
+		else:
+			_select_tool(tool.kind)
+		return true
+	return false
 
 func _build_sound() -> void:
 	audio = AudioStreamPlayer.new()
@@ -1103,9 +1104,7 @@ func _input(event: InputEvent) -> void:
 			JOY_BUTTON_Y:
 				_rotate_piece()
 			JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER:
-				var index := PIECE_BAR_ORDER.find(_selected_toolbar_index())
-				var step := 1 if event.button_index == JOY_BUTTON_RIGHT_SHOULDER else -1
-				piece_buttons[posmod(index + step, piece_buttons.size())].pressed.emit()
+				_cycle_toolbar(1 if event.button_index == JOY_BUTTON_RIGHT_SHOULDER else -1)
 			_:
 				return
 	elif not planning_mode and event.button_index in [JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN, JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT] and get_viewport().gui_get_focus_owner() == null:
@@ -1196,24 +1195,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.keycode == KEY_R:
 			_rotate_piece()
 			get_viewport().set_input_as_handled()
-		elif event.keycode == KEY_1:
-			var variant := STRAIGHT_VARIANTS.find(selected_kind)
-			_select_extra_piece(STRAIGHT_VARIANTS[(variant + 1) % STRAIGHT_VARIANTS.size()])
-			get_viewport().set_input_as_handled()
-		elif event.keycode >= KEY_2 and event.keycode <= KEY_9:
-			_on_piece_selected(event.keycode - KEY_1)
-			get_viewport().set_input_as_handled()
-		elif event.keycode == KEY_0:
-			_on_piece_selected(6)
+		elif _select_tool_shortcut(event):
 			get_viewport().set_input_as_handled()
 		elif event.ctrl_pressed and event.keycode == KEY_S:
 			_save_track()
 			get_viewport().set_input_as_handled()
 		elif event.ctrl_pressed and event.keycode == KEY_O:
 			_load_user_track()
-			get_viewport().set_input_as_handled()
-		elif event.keycode == KEY_S and not event.ctrl_pressed and not event.alt_pressed:
-			_select_extra_piece(TrackPieceData.Kind.S_CURVE)
 			get_viewport().set_input_as_handled()
 		elif event.keycode == KEY_F2:
 			_toggle_settings()
@@ -1249,7 +1237,7 @@ func _refresh_touch_controls() -> void:
 func _edit_cell(cell: Vector2i, erase: bool = false) -> void:
 	if not _inside(cell):
 		return
-	if erase or selected_kind == -1:
+	if erase or selected_kind == TrackEditorTools.ERASE:
 		_erase_piece(cell)
 	else:
 		_place_piece(cell)
@@ -1278,21 +1266,21 @@ func _update_ghost() -> void:
 	for child in ghost.get_children():
 		ghost.remove_child(child)
 		child.queue_free()
-	if selected_kind == -1:
+	if selected_kind == TrackEditorTools.ERASE:
 		ghost.visible = false
 		return
-	if selected_kind == -2:
+	if selected_kind == TrackEditorTools.CHECKPOINT:
 		ghost.visible = false
 		var host := _piece_at_cell(hovered_cell)
 		if host != null and host.kind in [TrackPieceData.Kind.STRAIGHT, TrackPieceData.Kind.CORNER, TrackPieceData.Kind.WIDE_CORNER] and not _has_checkpoint(host.cell):
 			checkpoint_ghost.setup(host, true)
 			checkpoint_ghost.visible = true
 		return
-	if selected_kind <= -3:
+	if TrackEditorTools.SURFACE_KINDS.has(selected_kind):
 		ghost.visible = false
 		var host := _piece_at_cell(hovered_cell)
 		if host != null and not _has_surface(hovered_cell):
-			var kind := SurfaceZoneData.Kind.BOOST if selected_kind == -3 else SurfaceZoneData.Kind.OIL if selected_kind == -4 else SurfaceZoneData.Kind.SAND
+			var kind: SurfaceZoneData.Kind = TrackEditorTools.SURFACE_KINDS[selected_kind]
 			surface_ghost.setup(SurfaceZoneData.new(kind, hovered_cell, selected_rotation), host, true)
 			surface_ghost.visible = true
 		return
@@ -1301,20 +1289,15 @@ func _update_ghost() -> void:
 	if ghost.visible:
 		ghost.setup(candidate, true)
 
-func _on_piece_selected(index: int) -> void:
-	selected_kind = -1 if index == 6 else -2 if index == 5 else 4 - index if index >= 7 else index
-	_update_piece_buttons()
-	_update_ghost()
-
 func _rotate_piece() -> void:
 	selected_rotation = (selected_rotation + 1) % 4
 	_update_ghost()
 
 func _place_piece(cell: Vector2i) -> void:
-	if selected_kind == -2:
+	if selected_kind == TrackEditorTools.CHECKPOINT:
 		_place_checkpoint(cell)
 		return
-	if selected_kind <= -3:
+	if TrackEditorTools.SURFACE_KINDS.has(selected_kind):
 		_place_surface(cell)
 		return
 	var candidate := TrackPieceData.new(selected_kind, cell, selected_rotation)
@@ -1392,7 +1375,7 @@ func _place_surface(cell: Vector2i) -> void:
 	if _has_surface(cell):
 		_invalid_action("Esta celda ya tiene una superficie. Bórrala primero.")
 		return
-	var kind := SurfaceZoneData.Kind.BOOST if selected_kind == -3 else SurfaceZoneData.Kind.OIL if selected_kind == -4 else SurfaceZoneData.Kind.SAND
+	var kind: SurfaceZoneData.Kind = TrackEditorTools.SURFACE_KINDS[selected_kind]
 	var zone := SurfaceZoneData.new(kind, cell, selected_rotation)
 	track.surface_zones.append(zone)
 	var view := SurfaceZoneView.new()

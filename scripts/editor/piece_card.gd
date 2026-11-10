@@ -2,9 +2,8 @@ class_name PieceCard
 extends Button
 
 var piece_kind := TrackPieceData.Kind.STRAIGHT
-var hotkey := 1
 var shortcut_label := ""
-var title := "Recta"
+var title := ""
 var selected_visual := false
 var hovering := false
 
@@ -25,10 +24,10 @@ func set_selected_visual(value: bool) -> void:
 func _draw() -> void:
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2(size.x / 116.0, size.y / 98.0))
 	var fill := UITheme.NEUTRAL
-	if piece_kind <= -3:
-		fill = UITheme.BLUE if piece_kind == -3 else UITheme.LILAC if piece_kind == -4 else UITheme.PAPER
-	elif piece_kind < 0:
-		fill = UITheme.CORAL if piece_kind == -1 else UITheme.LILAC
+	if TrackEditorTools.SURFACE_KINDS.has(piece_kind):
+		fill = UITheme.BLUE if piece_kind == TrackEditorTools.BOOST else UITheme.LILAC if piece_kind == TrackEditorTools.OIL else UITheme.PAPER
+	elif piece_kind == TrackEditorTools.ERASE or piece_kind == TrackEditorTools.CHECKPOINT:
+		fill = UITheme.CORAL if piece_kind == TrackEditorTools.ERASE else UITheme.LILAC
 	if selected_visual:
 		fill = UITheme.GOLD
 	elif hovering:
@@ -39,18 +38,17 @@ func _draw() -> void:
 	if has_focus():
 		draw_style_box(UITheme.focus_ring(), Rect2(0, 0, 116, 98))
 	var font := UITheme.DISPLAY_FONT
-	var key := shortcut_label if not shortcut_label.is_empty() else str(hotkey)
-	if hotkey >= 0 or not shortcut_label.is_empty():
+	if not shortcut_label.is_empty():
 		draw_circle(Vector2(15, 15), 10, UITheme.OUTLINE, true, -1.0, true)
-		draw_string(font, Vector2(5, 20), key, HORIZONTAL_ALIGNMENT_CENTER, 20, 14, UITheme.INK)
-	if piece_kind <= -3:
+		draw_string(font, Vector2(5, 20), shortcut_label, HORIZONTAL_ALIGNMENT_CENTER, 20, 14, UITheme.INK)
+	if TrackEditorTools.SURFACE_KINDS.has(piece_kind):
 		_draw_surface_icon()
-	elif piece_kind == -2:
+	elif piece_kind == TrackEditorTools.CHECKPOINT:
 		draw_line(Vector2(36, 70), Vector2(36, 37), UITheme.OUTLINE, 5, true)
 		draw_line(Vector2(80, 70), Vector2(80, 37), UITheme.OUTLINE, 5, true)
 		draw_line(Vector2(36, 37), Vector2(80, 37), UITheme.OUTLINE, 5, true)
 		draw_circle(Vector2(58, 37), 6, UITheme.MAGENTA)
-	elif piece_kind < 0:
+	elif piece_kind == TrackEditorTools.ERASE:
 		draw_line(Vector2(42, 35), Vector2(76, 65), UITheme.OUTLINE, 8, true)
 		draw_line(Vector2(76, 35), Vector2(42, 65), UITheme.OUTLINE, 8, true)
 	else:
@@ -60,12 +58,12 @@ func _draw() -> void:
 
 func _draw_surface_icon() -> void:
 	var center := Vector2(58, 51)
-	var color := Color("216292") if piece_kind == -3 else Color("6a367f") if piece_kind == -4 else Color("935b2d")
+	var color := Color("216292") if piece_kind == TrackEditorTools.BOOST else Color("6a367f") if piece_kind == TrackEditorTools.OIL else Color("935b2d")
 	draw_circle(center, 22, UITheme.INK, true, -1.0, true)
-	if piece_kind == -3:
+	if piece_kind == TrackEditorTools.BOOST:
 		draw_line(center + Vector2(0, 12), center + Vector2(0, -9), color, 5, true)
 		draw_colored_polygon(PackedVector2Array([center + Vector2(0, -17), center + Vector2(-10, -5), center + Vector2(10, -5)]), color)
-	elif piece_kind == -4:
+	elif piece_kind == TrackEditorTools.OIL:
 		draw_circle(center, 14, color)
 		draw_arc(center - Vector2(4, 4), 7, PI, TAU, 16, UITheme.INK, 3, true)
 	else:

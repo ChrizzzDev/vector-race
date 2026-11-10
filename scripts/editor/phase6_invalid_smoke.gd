@@ -28,7 +28,7 @@ func _check(editor: Node) -> void:
 	editor.call("_load_track", "res://tracks/primer_tramo.tres")
 	var track := editor.get("track") as TrackData
 	var count_before := track.pieces.size()
-	editor.call("_on_piece_selected", TrackPieceData.Kind.START)
+	editor.call("_select_tool", TrackPieceData.Kind.START)
 	editor.call("_place_piece", Vector2i(11, 8))
 	if track.pieces.size() != count_before or not (editor.get("status_label") as Label).text.contains("salida"):
 		_fail("Se aceptó una segunda salida o faltó el mensaje")

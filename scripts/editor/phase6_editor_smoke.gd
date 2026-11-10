@@ -7,15 +7,21 @@ func _initialize() -> void:
 	call_deferred("_check", editor)
 
 func _check(editor: Node) -> void:
-	if editor.get("piece_buttons").size() != 10 or editor.get("bottom_bar") == null:
-		_fail("La barra no contiene las diez tarjetas")
+	var cards: Array[PieceCard] = editor.get("piece_buttons")
+	if cards.size() != TrackEditorTools.TOOLBAR.size() or editor.get("bottom_bar") == null:
+		_fail("La barra no contiene todas las herramientas del catálogo")
 		return
+	for i in range(cards.size()):
+		var tool := TrackEditorTools.TOOLBAR[i]
+		if cards[i].piece_kind != tool.kind or cards[i].shortcut_label != OS.get_keycode_string(tool.key):
+			_fail("Tarjeta o atajo incorrecto: " + tool.title)
+			return
 	editor.call("_load_track", "res://tracks/primer_tramo.tres")
 	var track := editor.get("track") as TrackData
 	var first_piece := track.pieces[0]
 	var old_count := track.pieces.size()
-	editor.call("_on_piece_selected", 6)
-	if editor.get("selected_kind") != -1 or editor.get("ghost").visible:
+	editor.call("_select_tool", TrackEditorTools.ERASE)
+	if editor.get("selected_kind") != TrackEditorTools.ERASE or editor.get("ghost").visible:
 		_fail("La tarjeta Borrar no activa el modo de borrado")
 		return
 	editor.call("_erase_piece", first_piece.cell)
