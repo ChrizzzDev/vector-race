@@ -7,12 +7,15 @@ const MAX_SECONDS := 60.0
 
 var dt := 1.0 / Engine.physics_ticks_per_second
 var ticks := 0
+var truncated := false
 var blocks: Array[Dictionary] = []
 
 func _init(source: Array[Dictionary]) -> void:
 	var limit := roundi(MAX_SECONDS / dt)
 	for block in source:
-		var count := mini(maxi(1, roundi(float(block.duration) / dt)), limit - ticks)
+		var requested := maxi(1, roundi(float(block.duration) / dt))
+		var count := mini(requested, limit - ticks)
+		truncated = truncated or count < requested
 		if count <= 0:
 			break
 		ticks += count

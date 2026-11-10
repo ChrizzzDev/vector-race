@@ -50,6 +50,10 @@ func _ready() -> void:
 	scenario = Label.new()
 	scenario.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	column.add_child(scenario)
+	result_label = Label.new()
+	result_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	result_label.custom_minimum_size.y = 54
+	column.add_child(result_label)
 	var timeline_title := Label.new()
 	timeline_title.text = "LÍNEA DE TIEMPO"
 	timeline_title.add_theme_font_override("font", UITheme.DISPLAY_FONT)
@@ -75,10 +79,6 @@ func _ready() -> void:
 	UITheme.accent_button(auto_brake_button, UITheme.GOLD)
 	auto_brake_button.pressed.connect(func() -> void: auto_brake_requested.emit())
 	column.add_child(auto_brake_button)
-	result_label = Label.new()
-	result_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	result_label.custom_minimum_size.y = 54
-	column.add_child(result_label)
 	var teacher_button := CheckButton.new()
 	teacher_button.text = "Modo profesor"
 	teacher_button.toggled.connect(func(enabled: bool) -> void:
@@ -154,8 +154,37 @@ func show_result(challenge: PlanningChallenge, guess: Vector2) -> void:
 		challenge.error_to(guess)
 	]
 
-func show_prediction_status(message: String) -> void:
-	result_label.text = message
+func show_prediction_status(result: Dictionary) -> void:
+	var awards: Dictionary = result.awards
+	var lines := PackedStringArray()
+	if result.finished:
+		lines.append("Llega a meta en %.2f s." % result.elapsed)
+	elif result.fell:
+		lines.append("No llega a meta: cae fuera de pista.")
+	else:
+		lines.append("No llega a meta al terminar el plan (%.2f s)." % result.elapsed)
+	if result.offroad_index >= 0:
+		var point: Vector2 = result.exit_point
+		lines.append("Sale en t = %.2f s, en (%.2f, %.2f). Hasta %.2f celdas del borde." % [result.exit_time, point.x, point.y, result.outside_distance])
+	else:
+		lines.append("Permanece dentro de la pista.")
+	lines.append("%s Tiempo   %s Pista\n%s Frenada   %s Velocidad" % [
+		_mark(awards.time), _mark(awards.road), _mark(awards.brake), _mark(awards.speed)
+	])
+	if not awards.brake and result.brake_gap > 0.0 and result.brake_gap <= 0.5:
+		lines.append("Frenaste a %.2f celdas de la zona." % result.brake_gap)
+	if not result.finished and not result.fell and result.remaining_to_finish > 0.0 and result.remaining_to_finish <= 0.5:
+		lines.append("Quedan %.2f celdas hasta la meta." % result.remaining_to_finish)
+	if result.finished and not awards.time and result.time_gap <= 0.5:
+		lines.append("Tiempo excedido por %.2f s." % result.time_gap)
+	if result.finished and not awards.speed and result.speed_gap <= 0.5:
+		lines.append("A %.2f celdas/s de la velocidad válida." % result.speed_gap)
+	if result.truncated:
+		lines.append("El plan se limita a %.0f s." % PlanningPlan.MAX_SECONDS)
+	result_label.text = "\n".join(lines)
+
+func _mark(earned: bool) -> String:
+	return "✓" if earned else "✗"
 
 func apply_auto_brake(speed: float, braking: float, target_distance: float, coast_time: float) -> void:
 	var stopping_distance := speed * speed / (2.0 * braking)

@@ -34,6 +34,7 @@ func simulate(track: TrackData, route: PackedVector2Array, challenge: PlanningCh
 	var exit_time := 0.0
 	var outside_distance := 0.0
 	var outside_time := 0.0
+	var closest_brake_gap := INF
 	for block in plan.blocks:
 		while car.plan_tick < int(block.end_tick):
 			var previous_position := car.physics.position
@@ -41,6 +42,9 @@ func simulate(track: TrackData, route: PackedVector2Array, challenge: PlanningCh
 			var previous_progress := attempt.progress
 			var road_distance := road.distance_to_road(car.physics.position)
 			attempt.observe(car.physics, car.physics.is_braking, plan.dt, road_distance)
+			if car.physics.is_braking and car.physics.velocity.length() > 0.4 and road_distance <= TrackPieceData.ROAD_HALF_WIDTH:
+				var gap := maxf(attempt.zone_start - attempt.progress, attempt.progress - attempt.zone_end)
+				closest_brake_gap = minf(closest_brake_gap, maxf(gap, 0.0))
 			var outside := road.distance_for_road_rule(car.physics.position) > TrackPieceData.ROAD_HALF_WIDTH + TrackRoadLimits.MARGIN
 			outside_time = outside_time + plan.dt if outside else 0.0
 			while next_checkpoint < checkpoints.size():
@@ -88,6 +92,12 @@ func simulate(track: TrackData, route: PackedVector2Array, challenge: PlanningCh
 		"awards": attempt.medals(),
 		"finished": attempt.finished,
 		"elapsed": attempt.elapsed,
+		"fell": outside_time >= TrackRoadLimits.COYOTE_SECONDS,
+		"brake_gap": closest_brake_gap,
+		"remaining_to_finish": maxf(attempt.route_length - attempt.progress, 0.0),
+		"time_gap": maxf(attempt.elapsed - attempt.time_limit, 0.0),
+		"speed_gap": maxf(absf(attempt.finish_speed - attempt.target_speed) - attempt.speed_tolerance, 0.0),
+		"truncated": plan.truncated,
 	}
 	car.free()
 	return result

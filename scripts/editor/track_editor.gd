@@ -1660,12 +1660,7 @@ func _on_plan_blocks_changed(blocks: Array[Dictionary]) -> void:
 	planning_schedule = PlanningPlan.new(blocks)
 	predicted_result = planning_prediction.simulate(track, planning_route, planning_challenge, planning_schedule)
 	planning_trajectory.show_prediction(predicted_result)
-	var awards: Dictionary = predicted_result.awards
-	var count := int(awards.time) + int(awards.road) + int(awards.brake) + int(awards.speed)
-	var message := "Predicción: %.1f s · %d/4 medallas" % [float(predicted_result.elapsed), count] if predicted_result.finished else "Predicción: no llega a meta"
-	if int(predicted_result.offroad_index) >= 0:
-		message += " · SALE DE PISTA"
-	planning_panel.show_prediction_status(message)
+	planning_panel.show_prediction_status(predicted_result)
 
 func _propose_auto_brake() -> void:
 	if not planning_mode or planning_challenge == null:
