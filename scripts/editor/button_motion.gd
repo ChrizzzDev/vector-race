@@ -28,7 +28,6 @@ func _ready() -> void:
 
 func set_selected(value: bool) -> void:
 	selected = value
-	button.self_modulate = UITheme.CYAN if selected else UITheme.INK
 	_animate(0.94 if selected else 1.06 if hovered else 1.0, false)
 
 func _capture_base_y() -> void:

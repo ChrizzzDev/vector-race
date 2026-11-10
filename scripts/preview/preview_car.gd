@@ -5,24 +5,23 @@ var route := PackedVector2Array()
 var segment := 0
 var distance_on_segment := 0.0
 var speed := 2.2
+var model: Node3D
 
 func _ready() -> void:
-	var body := MeshInstance3D.new()
-	var box := BoxMesh.new()
-	box.size = Vector3(0.34, 0.22, 0.52)
-	body.mesh = box
-	body.position.y = 0.18
-	var material := StandardMaterial3D.new()
-	material.albedo_color = Color("ff667d")
-	body.material_override = material
-	add_child(body)
-	var nose := MeshInstance3D.new()
-	var nose_box := BoxMesh.new()
-	nose_box.size = Vector3(0.18, 0.07, 0.1)
-	nose.mesh = nose_box
-	nose.position = Vector3(0.0, 0.2, -0.27)
-	add_child(nose)
-	visible = false
+	set_vehicle(0)
+	hide()
+
+func set_vehicle(index: int) -> void:
+	var replacement := CarCatalog.instantiate(index)
+	if replacement == null:
+		return
+	if model != null:
+		remove_child(model)
+		model.queue_free()
+	model = replacement
+	model.scale = Vector3.ONE * CarCatalog.race_scale(index)
+	model.rotation.y = PI
+	add_child(model)
 
 func follow(points: PackedVector2Array) -> void:
 	route = points

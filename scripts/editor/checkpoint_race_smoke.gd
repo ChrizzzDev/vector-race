@@ -7,7 +7,7 @@ func _initialize() -> void:
 
 func _check(editor: Node) -> void:
 	editor.call("_load_track", "res://tracks/01_facil.tres")
-	editor.call("_on_piece_selected", 5)
+	editor.call("_select_tool", TrackEditorTools.CHECKPOINT)
 	editor.call("_place_checkpoint", Vector2i(5, 6))
 	editor.call("_start_drive")
 	assert(editor.get("race_mode"))

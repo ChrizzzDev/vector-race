@@ -8,7 +8,7 @@ func _initialize() -> void:
 
 func _check(editor: Node) -> void:
 	var track := editor.get("track") as TrackData
-	editor.call("_on_piece_selected", TrackPieceData.Kind.WIDE_CORNER)
+	editor.call("_select_tool", TrackPieceData.Kind.WIDE_CORNER)
 	editor.call("_place_piece", Vector2i(5, 4))
 	if track.grid_width != 9 or track.grid_height != 8 or track.pieces.size() != 1:
 		_fail("La curva del borde no expandió la cuadrícula y su margen")

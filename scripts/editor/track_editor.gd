@@ -1,9 +1,10 @@
 extends Node3D
 
+const GARAGE_CONFIG := "user://garage.cfg"
 const SAVE_DIR := "user://tracks"
 const PRESET_DIR := "res://tracks"
-const PIECE_NAMES := ["Recta", "Curva 90°", "Curva amplia", "Salida", "Meta", "Checkpoint", "Borrar", "Impulso", "Aceite", "Arena"]
 const PIECE_BAR_WIDTH := 1120.0
+const PIECE_SEPARATOR_WIDTH := 8.0
 const EDITOR_MARGIN := 16.0
 
 var track := TrackData.new()
@@ -36,8 +37,10 @@ var planning_trajectory: PlanningTrajectoryView
 var planning_route := PackedVector2Array()
 var predicted_result: Dictionary = {}
 var planned_run := false
-var planned_duration := 0.0
+var planning_schedule: PlanningPlan
 var plan_comparison_shown := false
+var comparison_bounds := Rect2()
+var comparison_tween: Tween
 var attempt: RaceAttempt
 var race_checkpoints: Array[Dictionary] = []
 var race_surfaces: Array[Dictionary] = []
@@ -71,8 +74,25 @@ var last_shake_offset := Vector3.ZERO
 var editor_zoom := 1.0
 var editor_pan := Vector3.ZERO
 var editor_panning := false
+var touch_available := false
+var touch_drive: TouchDrive
+var zoom_buttons: HBoxContainer
+var touch_origin := Vector2.ZERO
+var touch_on_track := false
+var touch_dragged := false
+var gamepad_editing := false
+var gamepad_cursor: Label
+var gamepad_position := Vector2.ZERO
 var ui_theme: Theme
 var editor_panel: PanelContainer
+var controls_dialog: AcceptDialog
+var editor_top_row: HBoxContainer
+var garage: GaragePanel
+var garage_button: Button
+var vehicle_index := 0
+var piece_row: HBoxContainer
+var compact_piece_row: HBoxContainer
+var compact_picker: OptionButton
 var editor_actions: VBoxContainer
 var editor_actions_home := Vector2.ZERO
 var settings_panel: PanelContainer
@@ -90,7 +110,7 @@ var preset_select: OptionButton
 var piece_buttons: Array[PieceCard] = []
 var more_pieces_menu: MenuButton
 var more_pieces_anchor: Control
-var piece_separators: Array[ColorRect] = []
+var straight_card: PieceCard
 var bottom_bar: CutPanel
 var bottom_bar_home := Vector2.ZERO
 var bar_tween: Tween
@@ -107,12 +127,14 @@ var panel_tween: Tween
 var overlay_tween: Tween
 
 func _ready() -> void:
+	touch_available = DisplayServer.is_touchscreen_available() or "--touch-ui" in OS.get_cmdline_user_args()
 	_build_world()
 	_build_ui()
 	_clear_race_feedback()
 	_build_sound()
 	_refresh_presets()
 	_refresh_views()
+	_restore_vehicle()
 
 func _build_world() -> void:
 	backdrop = MountainBackdrop.new()
@@ -237,32 +259,27 @@ func _build_ui() -> void:
 	editor_panel.offset_left = 16.0
 	editor_panel.offset_top = 16.0
 	editor_panel.offset_right = -16.0
-	var bar_padding := StyleBoxEmpty.new()
-	bar_padding.content_margin_left = 10
-	bar_padding.content_margin_right = 10
-	bar_padding.content_margin_top = 7
-	bar_padding.content_margin_bottom = 7
-	editor_panel.add_theme_stylebox_override("panel", bar_padding)
+	editor_panel.add_theme_stylebox_override("panel", UITheme.make_panel_style(9.0))
 	var top_column := VBoxContainer.new()
 	top_column.add_theme_constant_override("separation", 1)
 	editor_panel.add_child(top_column)
 	var top_row := HBoxContainer.new()
+	editor_top_row = top_row
 	top_row.add_theme_constant_override("separation", 8)
 	top_column.add_child(top_row)
-	var title := Label.new()
-	title.text = "PISTA"
-	title.add_theme_color_override("font_color", UITheme.CYAN)
-	top_row.add_child(title)
+	var wordmark := UITheme.badge("VECTOR RACE", UITheme.GOLD, 21)
+	top_row.add_child(wordmark)
 	name_input = LineEdit.new()
 	name_input.text = "mi_pista"
 	name_input.placeholder_text = "Nombre de la pista"
 	name_input.tooltip_text = name_input.text
-	name_input.custom_minimum_size.x = 120
+	name_input.custom_minimum_size.x = 96
 	name_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top_row.add_child(name_input)
 	name_display = Label.new()
 	name_display.text = name_input.text
 	name_display.clip_text = true
+	name_display.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	name_display.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	name_display.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	name_input.add_child(name_display)
@@ -286,6 +303,8 @@ func _build_ui() -> void:
 	)
 	var file_menu := MenuButton.new()
 	file_menu.text = "Archivo ▾"
+	file_menu.flat = false
+	file_menu.focus_mode = Control.FOCUS_ALL
 	file_menu.get_popup().add_item("Guardar .tres", 0)
 	file_menu.get_popup().add_item("Cargar mi pista", 1)
 	file_menu.get_popup().id_pressed.connect(func(id: int) -> void:
@@ -295,18 +314,55 @@ func _build_ui() -> void:
 			_load_user_track()
 	)
 	top_row.add_child(file_menu)
+	var help_button := Button.new()
+	help_button.text = "Controles"
+	help_button.tooltip_text = "Ver atajos (F1)"
+	help_button.pressed.connect(_show_controls)
+	top_row.add_child(help_button)
+	garage_button = Button.new()
+	UITheme.accent_button(garage_button, UITheme.LILAC)
+	garage_button.pressed.connect(_open_garage)
+	top_row.add_child(garage_button)
+	controls_dialog = AcceptDialog.new()
+	controls_dialog.title = "Controles"
+	controls_dialog.ok_button_text = "Listo"
+	controls_dialog.theme = ui_theme
+	controls_dialog.dialog_text = """TECLADO Y RATÓN
+1 · variantes de recta     2–9 / 0 · piezas, zonas y borrar
+S · curva en S     R · girar pieza
+Clic · colocar     Clic derecho · borrar
+Rueda · zoom     Alt + arrastrar · mover vista
+Ctrl + S · guardar     Ctrl + O · cargar mi pista
+G · garaje     F2 · ajustes     F3 · diagnóstico
+F4 · probar recorrido     F5 · conducir     F6 · planear     F7 · cargar circuito
+En carrera: WASD o flechas · conducir     Espacio · derrapar
+R · reiniciar     Mayús + R / mantener R · desde salida     Tab · profesor     Esc · salir
+
+MANDO (NOMBRES TIPO XBOX)
+Cruceta y A · menús     View/Select · cursor de pista
+Cursor: palanca · mover     A · colocar     X · borrar     Y · girar
+LB/RB · cambiar pieza     View/Select · volver a menús
+En carrera: RT / LT · acelerar y frenar     Palanca · girar
+LB · derrapar     X · reiniciar (mantén para salida)     Y · profesor     B · salir
+
+TÁCTIL
+Toca la pista para editar, arrastra para mover la vista y usa +/− para el zoom.
+En carrera, puedes sostener dirección y acelerador a la vez."""
+	add_child(controls_dialog)
 	preset_select = OptionButton.new()
 	preset_select.custom_minimum_size.x = 160
 	top_row.add_child(preset_select)
 	var preset_button := Button.new()
 	preset_button.text = "Cargar"
+	preset_button.tooltip_text = "Cargar circuito seleccionado (F7)"
+	UITheme.accent_button(preset_button, UITheme.BLUE)
 	preset_button.pressed.connect(_load_preset)
 	top_row.add_child(preset_button)
 	var settings_button := Button.new()
 	settings_button.text = "⚙"
-	settings_button.tooltip_text = "Ajustes"
+	settings_button.tooltip_text = "Ajustes (F2)"
 	settings_button.custom_minimum_size.x = 42
-	settings_button.pressed.connect(func() -> void: settings_panel.visible = not settings_panel.visible)
+	settings_button.pressed.connect(_toggle_settings)
 	top_row.add_child(settings_button)
 	var rotate_button := Button.new()
 	rotate_button.text = "↻"
@@ -314,11 +370,21 @@ func _build_ui() -> void:
 	rotate_button.custom_minimum_size.x = 42
 	rotate_button.pressed.connect(_rotate_piece)
 	top_row.add_child(rotate_button)
+	zoom_buttons = HBoxContainer.new()
+	top_row.add_child(zoom_buttons)
+	for direction in [-1, 1]:
+		var zoom := Button.new()
+		zoom.text = "+" if direction > 0 else "−"
+		zoom.custom_minimum_size = Vector2(40, 40)
+		zoom.tooltip_text = "Acercar pista" if direction > 0 else "Alejar pista"
+		zoom.pressed.connect(_zoom_editor.bind(direction > 0))
+		zoom_buttons.add_child(zoom)
+	zoom_buttons.visible = touch_available
 	status_label = Label.new()
 	status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	status_label.custom_minimum_size.y = 20
-	status_label.add_theme_font_size_override("font_size", 12)
+	status_label.add_theme_font_size_override("font_size", 13)
 	top_column.add_child(status_label)
 	settings_panel = CutPanel.new()
 	settings_panel.theme = ui_theme
@@ -330,6 +396,7 @@ func _build_ui() -> void:
 	settings_panel.add_child(settings_column)
 	var motion_label := Label.new()
 	motion_label.text = "Vibración de cámara"
+	settings_column.add_child(UITheme.badge("AJUSTES", UITheme.GOLD))
 	settings_column.add_child(motion_label)
 	shake_mode_select = OptionButton.new()
 	shake_mode_select.add_item("Normal", ShakeService.Mode.NORMAL)
@@ -339,11 +406,12 @@ func _build_ui() -> void:
 	shake_mode_select.item_selected.connect(func(index: int) -> void: ShakeService.set_mode(index))
 	settings_column.add_child(shake_mode_select)
 	editor_actions = VBoxContainer.new()
+	editor_actions.theme = ui_theme
 	editor_actions.add_theme_constant_override("separation", 9)
 	layer.add_child(editor_actions)
-	_add_editor_action("Probar recorrido", UITheme.CYAN, _preview_route)
-	_add_editor_action("Conducir directo", UITheme.GOLD, _start_direct_drive)
-	_add_editor_action("Planear y conducir", UITheme.MAGENTA, _start_planning)
+	_add_editor_action("Probar recorrido · F4", UITheme.BLUE, _preview_route)
+	_add_editor_action("Conducir directo · F5", UITheme.LIME, _start_direct_drive)
+	_add_editor_action("Planear y conducir · F6", UITheme.LILAC, _start_planning)
 	_show_validation()
 	vector_panel = VectorPanel.new()
 	vector_panel.theme = ui_theme
@@ -351,11 +419,12 @@ func _build_ui() -> void:
 	vector_panel.visible = false
 	vector_panel.exit_requested.connect(_exit_drive)
 	vector_panel.restart_requested.connect(_restart_attempt)
+	vector_panel.restart_from_start_requested.connect(_restart_attempt.bind(true))
 	hud_gauges = HudGauges.new()
 	hud_gauges.theme = ui_theme
 	hud_gauges.scale = Vector2.ONE * 0.75
 	var viewport_size := get_viewport().get_visible_rect().size
-	hud_home = Vector2(viewport_size.x - 267.0, viewport_size.y - 184.0)
+	hud_home = Vector2(viewport_size.x - 267.0, 24.0 if touch_available else viewport_size.y - 184.0)
 	hud_gauges.position = hud_home
 	layer.add_child(hud_gauges)
 	hud_gauges.visible = false
@@ -375,6 +444,18 @@ func _build_ui() -> void:
 	planning_panel.drive_requested.connect(_drive_from_plan)
 	planning_panel.back_requested.connect(_cancel_planning)
 	_build_piece_bar(layer)
+	touch_drive = TouchDrive.new()
+	layer.add_child(touch_drive)
+	race_car.touch_drive = touch_drive
+	gamepad_cursor = Label.new()
+	gamepad_cursor.text = "+"
+	gamepad_cursor.add_theme_font_size_override("font_size", 32)
+	gamepad_cursor.add_theme_color_override("font_color", UITheme.GOLD)
+	gamepad_cursor.add_theme_color_override("font_outline_color", UITheme.BACKGROUND)
+	gamepad_cursor.add_theme_constant_override("outline_size", 6)
+	gamepad_cursor.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	gamepad_cursor.hide()
+	layer.add_child(gamepad_cursor)
 	_install_button_motion(layer)
 	_update_piece_buttons()
 	transition_overlay = ColorRect.new()
@@ -406,19 +487,27 @@ func _build_ui() -> void:
 	layer.add_child(invalid_message)
 	prediction_error_label = Label.new()
 	prediction_error_label.theme = ui_theme
+	prediction_error_label.add_theme_font_override("font", UITheme.DISPLAY_FONT)
+	prediction_error_label.add_theme_color_override("font_outline_color", UITheme.OUTLINE)
+	prediction_error_label.add_theme_constant_override("outline_size", 9)
 	prediction_error_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	prediction_error_label.anchor_right = 1.0
 	prediction_error_label.offset_left = 16.0
 	prediction_error_label.offset_right = -16.0
-	prediction_error_label.offset_top = 105.0
-	prediction_error_label.offset_bottom = 160.0
-	prediction_error_label.add_theme_font_size_override("font_size", 32)
+	prediction_error_label.anchor_top = 1.0
+	prediction_error_label.anchor_bottom = 1.0
+	prediction_error_label.offset_top = -96.0
+	prediction_error_label.offset_bottom = -16.0
+	prediction_error_label.add_theme_font_size_override("font_size", 27)
 	prediction_error_label.add_theme_color_override("font_color", UITheme.GOLD)
 	prediction_error_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	prediction_error_label.visible = false
 	layer.add_child(prediction_error_label)
 	fall_label = Label.new()
 	fall_label.theme = ui_theme
+	fall_label.add_theme_font_override("font", UITheme.DISPLAY_FONT)
+	fall_label.add_theme_color_override("font_outline_color", UITheme.OUTLINE)
+	fall_label.add_theme_constant_override("outline_size", 9)
 	fall_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	fall_label.add_theme_color_override("font_color", UITheme.MAGENTA)
 	fall_label.add_theme_font_size_override("font_size", 48)
@@ -433,6 +522,9 @@ func _build_ui() -> void:
 	layer.add_child(fall_label)
 	finish_label = Label.new()
 	finish_label.theme = ui_theme
+	finish_label.add_theme_font_override("font", UITheme.DISPLAY_FONT)
+	finish_label.add_theme_color_override("font_outline_color", UITheme.OUTLINE)
+	finish_label.add_theme_constant_override("outline_size", 9)
 	finish_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	finish_label.add_theme_color_override("font_color", UITheme.GOLD)
 	finish_label.add_theme_font_size_override("font_size", 58)
@@ -447,6 +539,9 @@ func _build_ui() -> void:
 	layer.add_child(finish_label)
 	near_miss_label = Label.new()
 	near_miss_label.theme = ui_theme
+	near_miss_label.add_theme_font_override("font", UITheme.DISPLAY_FONT)
+	near_miss_label.add_theme_color_override("font_outline_color", UITheme.OUTLINE)
+	near_miss_label.add_theme_constant_override("outline_size", 9)
 	near_miss_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	near_miss_label.add_theme_color_override("font_color", UITheme.CYAN)
 	near_miss_label.add_theme_font_size_override("font_size", 19)
@@ -459,32 +554,27 @@ func _build_ui() -> void:
 	near_miss_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	near_miss_label.visible = false
 	layer.add_child(near_miss_label)
+	garage = GaragePanel.new()
+	garage.theme = ui_theme
+	garage.vehicle_selected.connect(_select_vehicle)
+	garage.closed.connect(garage_button.grab_focus)
+	layer.add_child(garage)
+	_install_button_motion(garage)
 	get_viewport().size_changed.connect(_layout_floating_ui)
 	_layout_floating_ui()
 	call_deferred("_animate_piece_bar", true)
 
 func _add_editor_action(title: String, accent: Color, action: Callable) -> void:
 	var wrapper := Control.new()
-	wrapper.custom_minimum_size = Vector2(246, 52)
+	wrapper.custom_minimum_size = Vector2(246, 54)
 	editor_actions.add_child(wrapper)
 	var button := Button.new()
 	button.text = title
 	button.pressed.connect(action)
 	wrapper.add_child(button)
 	button.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	for state in ["normal", "hover", "pressed", "disabled"]:
-		var style := UITheme._button_style(UITheme.panel_color().lerp(accent, 0.58), accent)
-		if state == "hover":
-			style.bg_color = UITheme.panel_color().lerp(accent, 0.76)
-		elif state == "pressed":
-			style.bg_color = accent
-		elif state == "disabled":
-			style.bg_color = UITheme.BACKGROUND.lightened(0.08)
-			style.border_color = UITheme.muted_color().darkened(0.35)
-		button.add_theme_stylebox_override(state, style)
-	button.add_theme_color_override("font_color", UITheme.INK)
-	button.add_theme_color_override("font_hover_color", UITheme.INK)
-	button.add_theme_color_override("font_disabled_color", UITheme.muted_color())
+	UITheme.accent_button(button, accent)
+	button.add_theme_font_size_override("font_size", 20)
 	var blocker := ColorRect.new()
 	blocker.color = Color.TRANSPARENT
 	blocker.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -516,9 +606,27 @@ func _layout_floating_ui() -> void:
 	editor_actions.offset_bottom = -160.0
 	editor_actions.offset_top = editor_actions.offset_bottom - 174.0
 	editor_actions_home = editor_actions.position
-	var bar_width := minf(PIECE_BAR_WIDTH, viewport_size.x - EDITOR_MARGIN * 2.0)
-	var card_width := (bar_width - 56.0 - 12.0 * 6.0 - 16.0) / 11.0
-	var card_height := clampf(card_width / 103.0 * 98.0, 72.0, 98.0)
+	var bar_width := minf(520.0 if touch_available else PIECE_BAR_WIDTH, viewport_size.x - EDITOR_MARGIN * 2.0)
+	piece_row.visible = not touch_available
+	compact_piece_row.visible = touch_available
+	for control: Control in editor_top_row.get_children():
+		control.custom_minimum_size.y = 52.0 if touch_available else 0.0
+		if control is Button:
+			control.add_theme_font_size_override("font_size", 17 if touch_available else 15)
+	status_label.add_theme_font_size_override("font_size", 15 if touch_available else 13)
+	for control: Control in zoom_buttons.get_children():
+		control.custom_minimum_size.y = 52.0
+	for button in action_buttons:
+		button.text = button.text.get_slice(" · ", 0) if touch_available else button.text
+	vector_panel.set_touch_layout(touch_available)
+	planning_panel.set_touch_layout(touch_available)
+	planning_panel.fit_viewport(viewport_size)
+	var card_count := piece_buttons.size()
+	var row_count := piece_row.get_child_count()
+	var gaps := (row_count - 1) * piece_row.get_theme_constant("separation")
+	var separators := (row_count - card_count) * PIECE_SEPARATOR_WIDTH
+	var card_width := maxf(52.0, (bar_width - 56.0 - gaps - separators) / card_count)
+	var card_height := 56.0 if touch_available else clampf(card_width / 103.0 * 98.0, 72.0, 98.0)
 	if more_pieces_anchor != null:
 		more_pieces_anchor.custom_minimum_size = Vector2(card_width, card_height)
 	for card in piece_buttons:
@@ -535,7 +643,7 @@ func _layout_floating_ui() -> void:
 	bottom_bar.offset_bottom = -EDITOR_MARGIN
 	bottom_bar.offset_top = -EDITOR_MARGIN - bar_height
 	bottom_bar_home = bottom_bar.position
-	hud_home = Vector2(viewport_size.x - 267.0, viewport_size.y - 184.0)
+	hud_home = Vector2(viewport_size.x - 267.0, 24.0 if touch_available else viewport_size.y - 184.0)
 	if bar_tween == null or not bar_tween.is_running():
 		bottom_bar.position = bottom_bar_home
 	if hud_tween == null or not hud_tween.is_running():
@@ -545,50 +653,71 @@ func _build_piece_bar(layer: CanvasLayer) -> void:
 	bottom_bar = CutPanel.new()
 	bottom_bar.theme = ui_theme
 	layer.add_child(bottom_bar)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 6)
-	bottom_bar.add_child(row)
-	for i in [0, 1, 2, 3, 4, 5, 7, 8, 9, 6]:
-		if i == 3:
-			var s_card := PieceCard.new()
-			s_card.piece_kind = TrackPieceData.Kind.S_CURVE
-			s_card.hotkey = -1
-			s_card.title = "Curva S"
-			s_card.tooltip_text = "Curva en S"
-			s_card.pressed.connect(_select_extra_piece.bind(TrackPieceData.Kind.S_CURVE))
-			row.add_child(s_card)
-			piece_buttons.append(s_card)
-		if i in [7, 6]:
+	piece_row = HBoxContainer.new()
+	piece_row.add_theme_constant_override("separation", 6)
+	bottom_bar.add_child(piece_row)
+	_build_compact_piece_picker()
+	for tool in TrackEditorTools.TOOLBAR:
+		if tool.get("separator_before", false):
 			var separator := ColorRect.new()
-			separator.color = UITheme.CYAN.darkened(0.5)
-			separator.custom_minimum_size.x = 8.0
+			separator.color = Color("7758a7")
+			separator.custom_minimum_size.x = PIECE_SEPARATOR_WIDTH
 			separator.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			row.add_child(separator)
-			piece_separators.append(separator)
+			piece_row.add_child(separator)
 		var card := PieceCard.new()
-		card.piece_kind = i if i <= TrackPieceData.Kind.FINISH else -2 if i == 5 else -1 if i == 6 else -(i - 4)
-		card.hotkey = 0 if i == 6 else i + 1 if i <= 5 else i
-		card.title = PIECE_NAMES[i]
-		card.tooltip_text = "%s · tecla %d" % [card.title, card.hotkey]
-		card.pressed.connect(_on_piece_selected.bind(i))
-		if i == 0:
+		card.piece_kind = tool.kind
+		card.shortcut_label = OS.get_keycode_string(tool.key)
+		card.title = tool.title
+		card.tooltip_text = "%s · %s" % [card.title, card.shortcut_label]
+		card.pressed.connect(_select_tool.bind(tool.kind))
+		if tool.kind == TrackPieceData.Kind.STRAIGHT:
+			straight_card = card
 			more_pieces_anchor = Control.new()
 			more_pieces_anchor.custom_minimum_size = Vector2(103, 98)
 			more_pieces_anchor.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			row.add_child(more_pieces_anchor)
+			piece_row.add_child(more_pieces_anchor)
 			card.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 			more_pieces_anchor.add_child(card)
 			_build_straight_variant_menu(card)
 		else:
-			row.add_child(card)
+			piece_row.add_child(card)
 		card.custom_minimum_size = Vector2(103, 98)
 		piece_buttons.append(card)
+
+func _build_compact_piece_picker() -> void:
+	compact_piece_row = HBoxContainer.new()
+	compact_piece_row.add_theme_constant_override("separation", 12)
+	bottom_bar.add_child(compact_piece_row)
+	compact_piece_row.add_child(UITheme.badge("PIEZA", UITheme.GOLD, 17))
+	compact_picker = OptionButton.new()
+	compact_picker.custom_minimum_size.y = 56
+	compact_picker.add_theme_font_size_override("font_size", 20)
+	compact_picker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	compact_piece_row.add_child(compact_picker)
+	for tool in TrackEditorTools.TOOLBAR:
+		_add_compact_tool(tool)
+	compact_picker.add_separator()
+	for variant in TrackEditorTools.STRAIGHT_VARIANTS.slice(1):
+		_add_compact_tool(variant)
+	compact_picker.item_selected.connect(func(index: int) -> void:
+		_select_tool(compact_picker.get_item_metadata(index))
+	)
+	var rotate := Button.new()
+	rotate.text = "Girar ↻"
+	rotate.add_theme_font_size_override("font_size", 20)
+	rotate.custom_minimum_size = Vector2(100, 56)
+	rotate.pressed.connect(_rotate_piece)
+	compact_piece_row.add_child(rotate)
+
+func _add_compact_tool(tool: Dictionary) -> void:
+	compact_picker.add_item(tool.title)
+	compact_picker.set_item_metadata(compact_picker.item_count - 1, tool.kind)
 
 func _build_straight_variant_menu(card: PieceCard) -> void:
 	more_pieces_menu = MenuButton.new()
 	more_pieces_menu.text = "▾"
 	more_pieces_menu.tooltip_text = "Variantes de recta"
-	more_pieces_menu.focus_mode = Control.FOCUS_NONE
+	more_pieces_menu.focus_mode = Control.FOCUS_ALL
 	more_pieces_menu.anchor_left = 1.0
 	more_pieces_menu.anchor_right = 1.0
 	more_pieces_menu.offset_left = -28.0
@@ -601,11 +730,9 @@ func _build_straight_variant_menu(card: PieceCard) -> void:
 		style.border_color = UITheme.GOLD if state == "hover" else UITheme.CYAN
 		style.set_border_width_all(1)
 		more_pieces_menu.add_theme_stylebox_override(state, style)
-	more_pieces_menu.get_popup().add_item("Recta", TrackPieceData.Kind.STRAIGHT)
-	more_pieces_menu.get_popup().add_item("Recta larga", TrackPieceData.Kind.LONG_STRAIGHT)
-	more_pieces_menu.get_popup().add_item("Recta ancha", TrackPieceData.Kind.WIDE_STRAIGHT)
-	more_pieces_menu.get_popup().add_item("Transición de ancho", TrackPieceData.Kind.WIDTH_TRANSITION)
-	more_pieces_menu.get_popup().id_pressed.connect(_select_extra_piece)
+	for variant in TrackEditorTools.STRAIGHT_VARIANTS:
+		more_pieces_menu.get_popup().add_item(variant.title, variant.kind)
+	more_pieces_menu.get_popup().id_pressed.connect(_select_tool)
 	card.add_child(more_pieces_menu)
 
 func _animate_piece_bar(show: bool) -> void:
@@ -640,6 +767,10 @@ func _transition_panels(outgoing: Control, incoming: Control) -> void:
 	_animate_piece_bar(incoming == editor_panel)
 	_animate_hud_gauges(incoming == vector_panel)
 	settings_panel.visible = false
+	_set_gamepad_editing(false)
+	var focused := get_viewport().gui_get_focus_owner()
+	if focused != null:
+		focused.release_focus()
 	if incoming == editor_panel:
 		editor_actions.visible = true
 		editor_actions.position = editor_actions_home + Vector2(36, 0)
@@ -675,6 +806,10 @@ func _transition_panels(outgoing: Control, incoming: Control) -> void:
 		outgoing.mouse_filter = Control.MOUSE_FILTER_STOP
 		editor_actions.visible = incoming == editor_panel
 		editor_actions.mouse_filter = Control.MOUSE_FILTER_PASS
+		if incoming == editor_panel and not Input.get_connected_joypads().is_empty():
+			preset_select.grab_focus()
+		elif incoming == planning_panel and not Input.get_connected_joypads().is_empty():
+			planning_panel.drive_button.grab_focus()
 	)
 	transition_overlay.modulate.a = 0.0
 	overlay_tween = create_tween()
@@ -695,33 +830,58 @@ func _install_button_motion(root: Node) -> void:
 		_install_button_motion(child)
 
 func _update_piece_buttons() -> void:
-	var selected_index := _selected_toolbar_index()
-	var display_order := [0, 1, 2, 100, 3, 4, 5, 7, 8, 9, 6]
-	for i in range(piece_buttons.size()):
-		var animation := piece_buttons[i].get_node_or_null("ButtonMotion") as ButtonMotion
+	for i in range(compact_picker.item_count):
+		if compact_picker.get_item_metadata(i) == selected_kind:
+			compact_picker.select(i)
+			break
+	var variant_index := _straight_variant_index()
+	var toolbar_kind := TrackPieceData.Kind.STRAIGHT if variant_index >= 0 else selected_kind
+	for card in piece_buttons:
+		var selected := card.piece_kind == toolbar_kind
+		var animation := card.get_node_or_null("ButtonMotion") as ButtonMotion
 		if animation != null:
-			animation.set_selected(display_order[i] == selected_index)
-		piece_buttons[i].set_selected_visual(display_order[i] == selected_index)
-	if more_pieces_menu != null:
-		more_pieces_menu.tooltip_text = "Variante: %s" % ("larga" if selected_kind == TrackPieceData.Kind.LONG_STRAIGHT else "ancha" if selected_kind == TrackPieceData.Kind.WIDE_STRAIGHT else "transición" if selected_kind == TrackPieceData.Kind.WIDTH_TRANSITION else "normal")
+			animation.set_selected(selected)
+		card.set_selected_visual(selected)
+	var variants := TrackEditorTools.STRAIGHT_VARIANTS
+	straight_card.title = variants[maxi(variant_index, 0)].title
+	straight_card.tooltip_text = "%s · %s cambia de variante" % [straight_card.title, straight_card.shortcut_label]
+	straight_card.queue_redraw()
+	more_pieces_menu.tooltip_text = "Variantes de recta (%s)" % straight_card.shortcut_label
 
-func _selected_toolbar_index() -> int:
-	if selected_kind >= 0 and selected_kind <= TrackPieceData.Kind.FINISH:
-		return selected_kind
-	if selected_kind == TrackPieceData.Kind.S_CURVE:
-		return 100
-	if selected_kind in [TrackPieceData.Kind.LONG_STRAIGHT, TrackPieceData.Kind.WIDE_STRAIGHT, TrackPieceData.Kind.WIDTH_TRANSITION]:
-		return 0
-	if selected_kind == -1:
-		return 6
-	if selected_kind == -2:
-		return 5
-	return 4 - selected_kind if selected_kind < -2 else -99
+func _straight_variant_index() -> int:
+	var variants := TrackEditorTools.STRAIGHT_VARIANTS
+	for i in range(variants.size()):
+		if variants[i].kind == selected_kind:
+			return i
+	return -1
 
-func _select_extra_piece(kind: int) -> void:
+func _select_tool(kind: int) -> void:
 	selected_kind = kind
 	_update_piece_buttons()
 	_update_ghost()
+
+func _cycle_toolbar(step: int) -> void:
+	var toolbar := TrackEditorTools.TOOLBAR
+	var kind := TrackPieceData.Kind.STRAIGHT if _straight_variant_index() >= 0 else selected_kind
+	for i in range(toolbar.size()):
+		if toolbar[i].kind == kind:
+			_select_tool(toolbar[posmod(i + step, toolbar.size())].kind)
+			return
+
+func _select_tool_shortcut(event: InputEventKey) -> bool:
+	if event.ctrl_pressed or event.alt_pressed or event.meta_pressed:
+		return false
+	for tool in TrackEditorTools.TOOLBAR:
+		if tool.key != event.keycode:
+			continue
+		if tool.kind == TrackPieceData.Kind.STRAIGHT:
+			var variants := TrackEditorTools.STRAIGHT_VARIANTS
+			var next := (_straight_variant_index() + 1) % variants.size()
+			_select_tool(variants[next].kind)
+		else:
+			_select_tool(tool.kind)
+		return true
+	return false
 
 func _build_sound() -> void:
 	audio = AudioStreamPlayer.new()
@@ -760,26 +920,53 @@ func _process(delta: float) -> void:
 		_restart_attempt(true)
 	if race_mode or planning_mode:
 		return
+	if gamepad_editing:
+		var stick := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
+		var free := _editor_free_rect()
+		gamepad_position = (gamepad_position + stick * 600.0 * delta).clamp(free.position, free.end)
+		gamepad_cursor.position = gamepad_position - gamepad_cursor.size * 0.5
+		_update_hovered_cell(_screen_cell(gamepad_position))
+		return
 	if editor_panning:
 		if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 			editor_panning = false
 			hovered_cell = _mouse_cell()
 			_update_ghost()
 		return
-	var cell := _mouse_cell()
+	_update_hovered_cell(_mouse_cell())
+
+func _update_hovered_cell(cell: Vector2i) -> void:
 	if cell != hovered_cell:
 		hovered_cell = cell
 		_update_ghost()
 
+func _set_gamepad_editing(enabled: bool) -> void:
+	gamepad_editing = enabled
+	gamepad_cursor.visible = enabled
+	if enabled:
+		gamepad_position = _editor_free_rect().get_center()
+		var focused := get_viewport().gui_get_focus_owner()
+		if focused != null:
+			focused.release_focus()
+
 func _update_camera(delta: float) -> void:
+	planning_trajectory.set_label_area(_planning_free_rect() if planning_mode else Rect2())
 	var focus := _editor_track_center()
 	var desired_size := _editor_camera_size()
-	if race_mode:
+	if race_mode and planned_run and plan_comparison_shown:
+		var view := get_viewport().get_visible_rect().size
+		var left := vector_panel.size.x + EDITOR_MARGIN * 2.0
+		var safe := Rect2(Vector2(left, 170.0), Vector2(maxf(1.0, view.x - left - EDITOR_MARGIN), maxf(1.0, view.y - 274.0)))
+		var frame := _fit_projection(comparison_bounds.grow(0.58), safe)
+		desired_size = frame.z
+		focus = camera.global_transform.basis.x * frame.x + camera.global_transform.basis.y * frame.y
+	elif race_mode:
 		focus = Vector3(race_car.physics.position.x, 0.0, race_car.physics.position.y)
 		desired_size = _track_camera_size() + minf(race_car.physics.velocity.length() * 0.18, 1.5)
 	elif planning_mode and planning_challenge != null:
-		focus = Vector3(planning_challenge.initial_position.x, 0.0, planning_challenge.initial_position.y)
-		desired_size = _track_camera_size()
+		var frame := _fit_projection(_projected_track_bounds().grow(0.58), _planning_free_rect())
+		desired_size = frame.z
+		focus = camera.global_transform.basis.x * frame.x + camera.global_transform.basis.y * frame.y
 	else:
 		desired_size *= editor_zoom
 		var viewport_size := get_viewport().get_visible_rect().size
@@ -792,6 +979,18 @@ func _update_camera(delta: float) -> void:
 	camera.position = (camera.position - last_shake_offset).lerp(focus + camera_offset, blend) + ShakeService.offset
 	last_shake_offset = ShakeService.offset
 	camera.size = lerpf(camera.size, desired_size, blend)
+
+func _fit_projection(bounds: Rect2, safe: Rect2) -> Vector3:
+	var view := get_viewport().get_visible_rect().size
+	var shift := safe.get_center() - view * 0.5
+	var frame_size := maxf(3.5, maxf(bounds.size.x / safe.size.x, bounds.size.y / safe.size.y) * view.y)
+	var center := bounds.get_center() + Vector2(-shift.x, shift.y) * (frame_size / view.y)
+	return Vector3(center.x, center.y, frame_size)
+
+func _planning_free_rect() -> Rect2:
+	var view := get_viewport().get_visible_rect().size
+	var left := planning_panel.size.x + EDITOR_MARGIN * 2.0
+	return Rect2(Vector2(left, EDITOR_MARGIN), Vector2(maxf(view.x - left - EDITOR_MARGIN, 1.0), maxf(view.y - EDITOR_MARGIN * 2.0, 1.0)))
 
 func _editor_camera_size() -> float:
 	var viewport_size := get_viewport().get_visible_rect().size
@@ -876,38 +1075,125 @@ func _track_camera_size() -> float:
 	var aspect := maxf(viewport_size.x / maxf(viewport_size.y, 1.0), 0.1)
 	return clampf(maxf(max_y - min_y + 2.5, (max_x - min_x + 2.5) / aspect), 5.5, 14.0)
 
+func _input(event: InputEvent) -> void:
+	if garage.visible:
+		if garage.handle_input(event):
+			get_viewport().set_input_as_handled()
+		return
+	if event is InputEventScreenTouch and event.pressed and not touch_available:
+		touch_available = true
+		zoom_buttons.show()
+		_refresh_touch_controls()
+		_layout_floating_ui()
+	if touch_on_track and event is InputEventMouseButton and event.device == InputEvent.DEVICE_ID_EMULATION and not event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		touch_on_track = false
+		if not touch_dragged and not race_mode and not planning_mode and _editor_free_rect().has_point(event.position):
+			_edit_cell(_screen_cell(event.position))
+		get_viewport().set_input_as_handled()
+		return
+	if race_mode:
+		if event.is_action_pressed("race_teacher"):
+			vector_panel.toggle_teacher()
+		elif event.is_action_pressed("race_exit"):
+			_exit_drive()
+		elif event.is_action_pressed("race_restart"):
+			if event is InputEventKey and event.shift_pressed:
+				r_held = false
+				_restart_attempt(true)
+			else:
+				r_held = true
+				r_long_triggered = false
+				r_hold_started_msec = Time.get_ticks_msec()
+		elif event.is_action_released("race_restart"):
+			if r_held and not r_long_triggered:
+				_restart_attempt()
+			r_held = false
+			r_long_triggered = false
+		else:
+			return
+		get_viewport().set_input_as_handled()
+		return
+	if event is InputEventMouseButton and event.pressed and gamepad_editing:
+		_set_gamepad_editing(false)
+	if not event is InputEventJoypadButton or not event.pressed:
+		return
+	if not planning_mode and event.button_index == JOY_BUTTON_BACK:
+		_set_gamepad_editing(not gamepad_editing)
+		if not gamepad_editing:
+			preset_select.grab_focus()
+	elif gamepad_editing:
+		match event.button_index:
+			JOY_BUTTON_A:
+				_edit_cell(_screen_cell(gamepad_position))
+			JOY_BUTTON_X:
+				_edit_cell(_screen_cell(gamepad_position), true)
+			JOY_BUTTON_Y:
+				_rotate_piece()
+			JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER:
+				_cycle_toolbar(1 if event.button_index == JOY_BUTTON_RIGHT_SHOULDER else -1)
+			_:
+				return
+	elif not planning_mode and event.button_index in [JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN, JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT] and get_viewport().gui_get_focus_owner() == null:
+		preset_select.grab_focus()
+	else:
+		return
+	get_viewport().set_input_as_handled()
+
+func _open_garage() -> void:
+	_set_gamepad_editing(false)
+	garage.present(vehicle_index)
+
+func _restore_vehicle() -> void:
+	var config := ConfigFile.new()
+	var index := 0
+	if config.load(GARAGE_CONFIG) == OK:
+		index = maxi(0, CarCatalog.IDS.find(config.get_value("garage", "vehicle", "")))
+	_apply_vehicle(index)
+
+func _select_vehicle(index: int) -> void:
+	_apply_vehicle(index)
+	var config := ConfigFile.new()
+	config.set_value("garage", "vehicle", CarCatalog.IDS[index])
+	if config.save(GARAGE_CONFIG) != OK:
+		_set_status("Carro aplicado a la sesión. No se pudo guardar la selección.", false)
+
+func _apply_vehicle(index: int) -> void:
+	vehicle_index = index
+	garage_button.text = "Garaje · " + CarCatalog.NAMES[index]
+	garage_button.tooltip_text = "Carro: %s · G para abrir" % CarCatalog.NAMES[index]
+	race_car.set_vehicle(index)
+	car.set_vehicle(index)
+
+func _toggle_settings() -> void:
+	settings_panel.visible = not settings_panel.visible
+
+func _show_controls() -> void:
+	controls_dialog.popup_centered()
+
 func _unhandled_input(event: InputEvent) -> void:
+	if garage.visible:
+		return
 	if event is InputEventKey and event.pressed and event.keycode == KEY_F3 and not event.echo:
 		debug_overlay.visible = not debug_overlay.visible
 		get_viewport().set_input_as_handled()
 		return
 	if planning_mode:
-		if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+		if event.is_action_pressed("ui_cancel"):
 			_cancel_planning()
 			get_viewport().set_input_as_handled()
 		return
 	if race_mode:
-		if event is InputEventKey and event.pressed and event.keycode == KEY_TAB and not event.echo:
-			vector_panel.toggle_teacher()
-			get_viewport().set_input_as_handled()
-		elif event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
-			_exit_drive()
-			get_viewport().set_input_as_handled()
-		elif event is InputEventKey and event.keycode == KEY_R:
-			if event.pressed and not event.echo:
-				r_held = true
-				r_long_triggered = false
-				r_hold_started_msec = Time.get_ticks_msec()
-			elif not event.pressed:
-				if r_held and not r_long_triggered:
-					_restart_attempt()
-				r_held = false
-				r_long_triggered = false
-			get_viewport().set_input_as_handled()
+		return
+	if event is InputEventMouseButton and event.device == InputEvent.DEVICE_ID_EMULATION and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed:
+			touch_origin = event.position
+			touch_on_track = true
+			touch_dragged = false
+		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventMouseButton:
 		if event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
-			editor_zoom = clampf(editor_zoom * (0.85 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1.15), 0.5, 2.25)
+			_zoom_editor(event.button_index == MOUSE_BUTTON_WHEEL_UP)
 			get_viewport().set_input_as_handled()
 			return
 		if event.button_index == MOUSE_BUTTON_LEFT:
@@ -922,7 +1208,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				_update_ghost()
 				get_viewport().set_input_as_handled()
 				return
-	if event is InputEventMouseMotion and editor_panning:
+	if event is InputEventMouseMotion and (editor_panning or touch_on_track):
+		if touch_on_track and not touch_dragged and event.position.distance_to(touch_origin) < 12.0:
+			return
+		touch_dragged = touch_on_track
 		var before := _ground_point_at(event.position - event.relative)
 		var after := _ground_point_at(event.position)
 		editor_pan += before - after
@@ -932,35 +1221,61 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.keycode == KEY_R:
 			_rotate_piece()
 			get_viewport().set_input_as_handled()
-		elif event.keycode >= KEY_1 and event.keycode <= KEY_9:
-			_on_piece_selected(event.keycode - KEY_1)
+		elif _select_tool_shortcut(event):
 			get_viewport().set_input_as_handled()
-		elif event.keycode == KEY_0:
-			_on_piece_selected(6)
+		elif event.ctrl_pressed and event.keycode == KEY_S:
+			_save_track()
 			get_viewport().set_input_as_handled()
-	if event is InputEventMouseButton and event.pressed:
-		var cell := _mouse_cell()
-		if not _inside(cell):
-			return
-		if event.button_index == MOUSE_BUTTON_LEFT:
-			if selected_kind == -1:
-				_erase_piece(cell)
-			else:
-				_place_piece(cell)
-		elif event.button_index == MOUSE_BUTTON_RIGHT:
-			_erase_piece(cell)
+		elif event.ctrl_pressed and event.keycode == KEY_O:
+			_load_user_track()
+			get_viewport().set_input_as_handled()
+		elif event.keycode == KEY_F2:
+			_toggle_settings()
+			get_viewport().set_input_as_handled()
+		elif event.keycode == KEY_F4:
+			_preview_route()
+			get_viewport().set_input_as_handled()
+		elif event.keycode == KEY_F7:
+			_load_preset()
+			get_viewport().set_input_as_handled()
+		elif event.keycode == KEY_F1:
+			_show_controls()
+			get_viewport().set_input_as_handled()
+		elif event.keycode == KEY_G:
+			_open_garage()
+			get_viewport().set_input_as_handled()
+		elif event.keycode == KEY_F5:
+			_start_direct_drive()
+			get_viewport().set_input_as_handled()
+		elif event.keycode == KEY_F6:
+			_start_planning()
+			get_viewport().set_input_as_handled()
+	if event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
+		_edit_cell(_screen_cell(event.position), event.button_index == MOUSE_BUTTON_RIGHT)
 		get_viewport().set_input_as_handled()
 
+func _zoom_editor(inward: bool) -> void:
+	editor_zoom = clampf(editor_zoom * (0.85 if inward else 1.15), 0.5, 2.25)
+
+func _refresh_touch_controls() -> void:
+	touch_drive.visible = touch_available and race_mode and not planned_run
+
+func _edit_cell(cell: Vector2i, erase: bool = false) -> void:
+	if not _inside(cell):
+		return
+	if erase or selected_kind == TrackEditorTools.ERASE:
+		_erase_piece(cell)
+	else:
+		_place_piece(cell)
+
 func _mouse_cell() -> Vector2i:
-	if camera == null:
-		return Vector2i(-1, -1)
-	var mouse := get_viewport().get_mouse_position()
-	var origin := camera.project_ray_origin(mouse)
-	var direction := camera.project_ray_normal(mouse)
+	return _screen_cell(get_viewport().get_mouse_position())
+
+func _screen_cell(screen_position: Vector2) -> Vector2i:
+	var origin := camera.project_ray_origin(screen_position)
+	var direction := camera.project_ray_normal(screen_position)
 	var hit: Variant = Plane(Vector3.UP, 0.0).intersects_ray(origin, direction)
-	if hit == null:
-		return Vector2i(-1, -1)
-	return Vector2i(floori(hit.x), floori(hit.z))
+	return Vector2i(floori(hit.x), floori(hit.z)) if hit != null else Vector2i(-1, -1)
 
 func _ground_point_at(screen_position: Vector2) -> Vector3:
 	var origin := camera.project_ray_origin(screen_position)
@@ -977,21 +1292,21 @@ func _update_ghost() -> void:
 	for child in ghost.get_children():
 		ghost.remove_child(child)
 		child.queue_free()
-	if selected_kind == -1:
+	if selected_kind == TrackEditorTools.ERASE:
 		ghost.visible = false
 		return
-	if selected_kind == -2:
+	if selected_kind == TrackEditorTools.CHECKPOINT:
 		ghost.visible = false
 		var host := _piece_at_cell(hovered_cell)
 		if host != null and host.kind in [TrackPieceData.Kind.STRAIGHT, TrackPieceData.Kind.CORNER, TrackPieceData.Kind.WIDE_CORNER] and not _has_checkpoint(host.cell):
 			checkpoint_ghost.setup(host, true)
 			checkpoint_ghost.visible = true
 		return
-	if selected_kind <= -3:
+	if TrackEditorTools.SURFACE_KINDS.has(selected_kind):
 		ghost.visible = false
 		var host := _piece_at_cell(hovered_cell)
 		if host != null and not _has_surface(hovered_cell):
-			var kind := SurfaceZoneData.Kind.BOOST if selected_kind == -3 else SurfaceZoneData.Kind.OIL if selected_kind == -4 else SurfaceZoneData.Kind.SAND
+			var kind: SurfaceZoneData.Kind = TrackEditorTools.SURFACE_KINDS[selected_kind]
 			surface_ghost.setup(SurfaceZoneData.new(kind, hovered_cell, selected_rotation), host, true)
 			surface_ghost.visible = true
 		return
@@ -1000,20 +1315,15 @@ func _update_ghost() -> void:
 	if ghost.visible:
 		ghost.setup(candidate, true)
 
-func _on_piece_selected(index: int) -> void:
-	selected_kind = -1 if index == 6 else -2 if index == 5 else 4 - index if index >= 7 else index
-	_update_piece_buttons()
-	_update_ghost()
-
 func _rotate_piece() -> void:
 	selected_rotation = (selected_rotation + 1) % 4
 	_update_ghost()
 
 func _place_piece(cell: Vector2i) -> void:
-	if selected_kind == -2:
+	if selected_kind == TrackEditorTools.CHECKPOINT:
 		_place_checkpoint(cell)
 		return
-	if selected_kind <= -3:
+	if TrackEditorTools.SURFACE_KINDS.has(selected_kind):
 		_place_surface(cell)
 		return
 	var candidate := TrackPieceData.new(selected_kind, cell, selected_rotation)
@@ -1091,7 +1401,7 @@ func _place_surface(cell: Vector2i) -> void:
 	if _has_surface(cell):
 		_invalid_action("Esta celda ya tiene una superficie. Bórrala primero.")
 		return
-	var kind := SurfaceZoneData.Kind.BOOST if selected_kind == -3 else SurfaceZoneData.Kind.OIL if selected_kind == -4 else SurfaceZoneData.Kind.SAND
+	var kind: SurfaceZoneData.Kind = TrackEditorTools.SURFACE_KINDS[selected_kind]
 	var zone := SurfaceZoneData.new(kind, cell, selected_rotation)
 	track.surface_zones.append(zone)
 	var view := SurfaceZoneView.new()
@@ -1359,14 +1669,10 @@ func _start_planning() -> void:
 func _on_plan_blocks_changed(blocks: Array[Dictionary]) -> void:
 	if not planning_mode or planning_challenge == null or planning_prediction == null:
 		return
-	predicted_result = planning_prediction.simulate(track, planning_route, planning_challenge, blocks)
-	planning_trajectory.show_prediction(predicted_result)
-	var awards: Dictionary = predicted_result.awards
-	var count := int(awards.time) + int(awards.road) + int(awards.brake) + int(awards.speed)
-	var message := "Predicción: %.1f s · %d/4 medallas" % [float(predicted_result.elapsed), count] if predicted_result.finished else "Predicción: no llega a meta"
-	if int(predicted_result.offroad_index) >= 0:
-		message += " · SALE DE PISTA"
-	planning_panel.show_prediction_status(message)
+	planning_schedule = PlanningPlan.new(blocks)
+	predicted_result = planning_prediction.simulate(track, planning_route, planning_challenge, planning_schedule)
+	planning_trajectory.show_prediction(predicted_result, vehicle_index)
+	planning_panel.show_prediction_status(predicted_result)
 
 func _propose_auto_brake() -> void:
 	if not planning_mode or planning_challenge == null:
@@ -1414,16 +1720,12 @@ func _start_drive(source: Control = null) -> void:
 	planned_run = source == planning_panel
 	plan_comparison_shown = false
 	prediction_error_label.visible = false
-	planned_duration = 0.0
-	if planned_run:
-		for block in planning_panel.blocks:
-			planned_duration += float(maxi(1, roundi(float(block.duration) * 60.0))) / 60.0
-		race_car.control_query = Callable(self, "_planned_controls_at")
-	else:
-		race_car.control_query = Callable()
+	if not planned_run:
+		race_car.plan = null
 		planning_trajectory.clear()
 	car.visible = false
 	race_mode = true
+	_refresh_touch_controls()
 	practice_mode = false
 	last_checkpoint_snapshot.clear()
 	_set_editor_floor_visible(false)
@@ -1457,9 +1759,7 @@ func _begin_attempt(points: PackedVector2Array) -> void:
 	road_limits.configure(track)
 	race_car.begin(points)
 	if planned_run and planning_challenge != null:
-		var direction := planning_challenge.initial_velocity.normalized()
-		race_car.physics.reset(planning_challenge.initial_position, atan2(direction.x, -direction.y))
-		race_car.physics.velocity = planning_challenge.initial_velocity
+		race_car.start_plan(planning_schedule, planning_challenge)
 		race_car._update_pose()
 		planning_trajectory.start_real(race_car.physics.position)
 		plan_comparison_shown = false
@@ -1469,22 +1769,6 @@ func _begin_attempt(points: PackedVector2Array) -> void:
 	ghost_car.replay(previous_positions, previous_headings)
 	vector_panel.set_practice(practice_mode)
 	vector_panel.show_attempt(attempt)
-
-func _planned_controls_at(elapsed: float) -> Dictionary:
-	var tick := floori(elapsed * 60.0 + 0.0001)
-	var end_tick := 0
-	for block in planning_panel.blocks:
-		end_tick += maxi(1, roundi(float(block.duration) * 60.0))
-		if tick < end_tick:
-			var kind := int(block.kind)
-			return {
-				"throttle": clampf(float(block.acceleration) / CarPhysics.DRIVE_ACCEL, 0.0, 1.0) if kind == PlanningPanel.ControlKind.ACCELERATE else 0.0,
-				"brake": kind == PlanningPanel.ControlKind.BRAKE,
-				"brake_strength": clampf(float(block.acceleration) / CarPhysics.BRAKE_DECEL, 0.0, 1.0),
-				"steering": 0.0,
-				"drifting": false,
-			}
-	return {"throttle": 0.0, "brake": false, "brake_strength": 1.0, "steering": 0.0, "drifting": false}
 
 func _surface_at_position(point: Vector2) -> SurfaceZoneData:
 	var nearest: SurfaceZoneData
@@ -1550,14 +1834,14 @@ func _on_car_advanced(state: CarPhysics, braking: bool) -> void:
 	if not race_mode or attempt == null or falling:
 		return
 	var previous_progress := attempt.progress
-	var tick_seconds := 1.0 / float(Engine.physics_ticks_per_second)
+	var tick_seconds := race_car.plan.dt if planned_run else 1.0 / float(Engine.physics_ticks_per_second)
 	attempt.observe(state, braking, tick_seconds, road_limits.distance_to_road(state.position))
 	if road_limits.distance_for_road_rule(state.position) > TrackPieceData.ROAD_HALF_WIDTH + TrackRoadLimits.MARGIN:
 		fall_outside_time += tick_seconds
 	else:
 		fall_outside_time = 0.0
 	if planned_run:
-		planning_trajectory.append_real(state.position, attempt.elapsed)
+		planning_trajectory.append_real(state.position)
 	while next_checkpoint_index < race_checkpoints.size():
 		var checkpoint: Dictionary = race_checkpoints[next_checkpoint_index]
 		if previous_progress >= checkpoint.progress or attempt.progress < checkpoint.progress or attempt.distance_to_road > TrackPieceData.ROAD_HALF_WIDTH:
@@ -1583,7 +1867,7 @@ func _on_car_advanced(state: CarPhysics, braking: bool) -> void:
 		if planned_run:
 			_show_plan_comparison()
 		_celebrate_finish(state.position)
-	elif planned_run and attempt.elapsed >= planned_duration - 0.0001:
+	elif planned_run and race_car.plan_tick >= race_car.plan.ticks:
 		race_car.end_drive()
 		_show_plan_comparison()
 
@@ -1591,16 +1875,29 @@ func _show_plan_comparison() -> void:
 	if plan_comparison_shown or predicted_result.is_empty():
 		return
 	plan_comparison_shown = true
-	planning_trajectory.append_real(race_car.physics.position, attempt.elapsed, true)
-	var maximum := planning_trajectory.maximum_error(predicted_result)
-	prediction_error_label.text = "¡PREDICCIÓN PERFECTA!" if maximum < 0.1 else "ERROR MÁXIMO: %.2f CELDAS" % maximum
+	vector_arrows.hide()
+	var maximum := planning_trajectory.show_comparison(predicted_result)
+	comparison_bounds = _projected_track_bounds()
+	for path in [predicted_result.samples, planning_trajectory.real_samples]:
+		for point in path:
+			var world := Vector3(point.x, 0.0, point.y)
+			comparison_bounds = comparison_bounds.expand(Vector2(
+				world.dot(camera.global_transform.basis.x), world.dot(camera.global_transform.basis.y)
+			))
+	var precise := maximum < 0.1
+	prediction_error_label.text = ("¡PLAN PRECISO!\n" if precise else "") + "ERROR MÁXIMO: %.3f CELDAS" % maximum
 	prediction_error_label.visible = true
-	prediction_error_label.pivot_offset = prediction_error_label.size * 0.5
-	prediction_error_label.scale = Vector2.ONE * 0.65
-	prediction_error_label.modulate.a = 0.0
-	var pop := create_tween().set_parallel(true)
-	pop.tween_property(prediction_error_label, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	pop.tween_property(prediction_error_label, "modulate:a", 1.0, 0.18)
+	if comparison_tween != null:
+		comparison_tween.kill()
+	prediction_error_label.scale = Vector2.ONE
+	prediction_error_label.modulate.a = 1.0
+	if precise:
+		prediction_error_label.pivot_offset = prediction_error_label.size * 0.5
+		prediction_error_label.scale = Vector2.ONE * 0.65
+		prediction_error_label.modulate.a = 0.0
+		comparison_tween = create_tween().set_parallel(true)
+		comparison_tween.tween_property(prediction_error_label, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		comparison_tween.tween_property(prediction_error_label, "modulate:a", 1.0, 0.18)
 
 func _activate_checkpoint(checkpoint: Dictionary) -> void:
 	var data: CheckpointData = checkpoint.data
@@ -1766,7 +2063,7 @@ func _archive_attempt() -> void:
 func _restart_attempt(force_start: bool = false) -> void:
 	if not race_mode:
 		return
-	if force_start:
+	if force_start or planned_run:
 		last_checkpoint_snapshot.clear()
 	practice_mode = not last_checkpoint_snapshot.is_empty()
 	checkpoint_hitstop_generation += 1
@@ -1814,7 +2111,7 @@ func _forget_ghost() -> void:
 func _exit_drive() -> void:
 	_clear_race_feedback()
 	race_car.surface_query = Callable()
-	race_car.control_query = Callable()
+	race_car.plan = null
 	planned_run = false
 	prediction_error_label.visible = false
 	planning_trajectory.clear()
@@ -1831,6 +2128,7 @@ func _exit_drive() -> void:
 	race_car.end_drive()
 	ghost_car.stop()
 	race_mode = false
+	_refresh_touch_controls()
 	_set_editor_floor_visible(true)
 	vector_arrows.visible = false
 	_transition_panels(vector_panel, editor_panel)

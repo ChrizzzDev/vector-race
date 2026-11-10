@@ -20,9 +20,11 @@ var brake_lights: StandardMaterial3D
 var body_anchor: Node3D
 var fall_meshes: Array[MeshInstance3D] = []
 var using_imported_model := false
+var vehicle_index := 0
 var surface_query: Callable
-var control_query: Callable
-var control_time := 0.0
+var plan: PlanningPlan
+var touch_drive: TouchDrive
+var plan_tick := 0
 var last_surface: SurfaceZoneData
 var active_pad: SurfaceZoneData
 var pad_remaining := 0.0
@@ -68,33 +70,44 @@ func _build_car_visual() -> void:
 	_build_lights()
 	_collect_fall_meshes(visual_root)
 
+func set_vehicle(index: int) -> void:
+	if index == vehicle_index:
+		return
+	vehicle_index = index
+	if fall_tween != null and fall_tween.is_running():
+		fall_tween.kill()
+	for child in visual_root.get_children():
+		visual_root.remove_child(child)
+		child.queue_free()
+	wheel_spinners.clear()
+	front_steering.clear()
+	visual_materials.clear()
+	fall_meshes.clear()
+	_build_car_visual()
+
 func _build_imported_model() -> bool:
-	const MODEL_PATH := "res://assets/cars/race.glb"
-	if not ResourceLoader.exists(MODEL_PATH):
-		return false
-	var packed := load(MODEL_PATH) as PackedScene
-	if packed == null:
-		return false
-	var model := packed.instantiate() as Node3D
+	var model := CarCatalog.instantiate(vehicle_index)
 	if model == null:
 		return false
-	model.scale = Vector3.ONE * 0.32
+	var wheels: Array[Node3D] = []
+	for wheel_name in ["wheel-front-left", "wheel-front-right", "wheel-back-left", "wheel-back-right"]:
+		var wheel := model.find_child(wheel_name, true, false) as Node3D
+		if wheel == null:
+			model.free()
+			return false
+		wheels.append(wheel)
+	model.scale = Vector3.ONE * CarCatalog.race_scale(vehicle_index)
 	model.rotation.y = PI
 	visual_root.add_child(model)
-	for name in ["wheel-front-left", "wheel-front-right", "wheel-back-left", "wheel-back-right"]:
-		var wheel := model.find_child(name, true, false) as Node3D
-		if wheel == null:
-			model.queue_free()
-			wheel_spinners.clear()
-			front_steering.clear()
-			return false
+	for i in range(wheels.size()):
+		var wheel := wheels[i]
 		var parent := wheel.get_parent()
 		var location := wheel.position
 		parent.remove_child(wheel)
 		var steering_pivot := Node3D.new()
 		steering_pivot.position = location
 		parent.add_child(steering_pivot)
-		if name.begins_with("wheel-front"):
+		if i < 2:
 			front_steering.append(steering_pivot)
 		var rolling := Node3D.new()
 		steering_pivot.add_child(rolling)
@@ -102,6 +115,8 @@ func _build_imported_model() -> bool:
 		rolling.add_child(wheel)
 		wheel_spinners.append(rolling)
 	body_anchor = model.find_child("body", true, false) as Node3D
+	if body_anchor == null:
+		body_anchor = model
 	return true
 
 func _build_low_poly_visual() -> void:
@@ -152,15 +167,20 @@ func _build_lights() -> void:
 	var headlights := _make_material(Color("dffaff"), 2.2)
 	brake_lights = _make_material(Color("ff3e5d"), 1.1)
 	var lamp_mesh := BoxMesh.new()
+	var kart := using_imported_model and CarCatalog.is_kart(vehicle_index)
 	lamp_mesh.size = Vector3(0.20, 0.08, 0.025) if using_imported_model else Vector3(0.075, 0.035, 0.018)
+	if kart:
+		lamp_mesh.size = Vector3(0.12, 0.06, 0.025)
 	for side in [-1.0, 1.0]:
 		for front in [true, false]:
 			var lamp := MeshInstance3D.new()
 			lamp.mesh = lamp_mesh
 			lamp.material_override = headlights if front else brake_lights
-			if using_imported_model:
+			if kart:
+				lamp.position = Vector3(side * 0.25, 0.16, 0.78 if front else -0.60)
+			elif using_imported_model:
 				# El GLB mira hacia +Z antes de la rotación del modelo.
-				lamp.position = Vector3(side * 0.40, 0.075, 1.285 if front else -1.285)
+				lamp.position = Vector3(side * 0.40, 0.075, (1.335 if vehicle_index == 1 else 1.285) * (1.0 if front else -1.0))
 			else:
 				lamp.position = Vector3(side * 0.095, 0.145, -0.407 if front else 0.387)
 			body_anchor.add_child(lamp)
@@ -255,7 +275,7 @@ func begin(points: PackedVector2Array) -> void:
 		return
 	var direction := (points[1] - points[0]).normalized()
 	physics.reset(points[0], atan2(direction.x, -direction.y))
-	control_time = 0.0
+	plan_tick = 0
 	last_surface = null
 	active_pad = null
 	pad_remaining = 0.0
@@ -308,25 +328,51 @@ func end_drive() -> void:
 func _physics_process(delta: float) -> void:
 	if not active:
 		return
+	if plan != null:
+		if plan_tick >= plan.ticks:
+			return
+		var steering := step_plan()
+		_publish_step(plan.dt, steering, int(plan.block_at(plan_tick - 1).kind) == PlanningPlan.ControlKind.ACCELERATE)
+		return
+	var throttle := Input.get_action_strength("race_accelerate")
+	var brake_strength := Input.get_action_strength("race_brake")
+	var brake := brake_strength > 0.0
+	var steering := Input.get_axis("race_left", "race_right")
+	var drifting := Input.is_action_pressed("race_drift")
+	if touch_drive != null and touch_drive.visible:
+		throttle = 1.0 if touch_drive.pressed(touch_drive.accelerate) else throttle
+		if touch_drive.pressed(touch_drive.brake):
+			brake = true
+			brake_strength = 1.0
+		drifting = drifting or touch_drive.pressed(touch_drive.drift)
+		if touch_drive.pressed(touch_drive.left) or touch_drive.pressed(touch_drive.right):
+			steering = float(int(touch_drive.pressed(touch_drive.right)) - int(touch_drive.pressed(touch_drive.left)))
+	_step_controls(delta, throttle, brake, steering, drifting, brake_strength)
+	_publish_step(delta, steering, throttle > 0.0)
+
+func start_plan(schedule: PlanningPlan, challenge: PlanningChallenge) -> void:
+	plan = schedule
+	plan_tick = 0
+	var direction := challenge.initial_velocity.normalized()
+	physics.reset(challenge.initial_position, atan2(direction.x, -direction.y))
+	physics.velocity = challenge.initial_velocity
+
+func step_plan() -> float:
+	var block := plan.block_at(plan_tick)
+	var throttle := clampf(float(block.acceleration) / CarPhysics.DRIVE_ACCEL, 0.0, 1.0) if block.kind == PlanningPlan.ControlKind.ACCELERATE else 0.0
+	var strength := clampf(float(block.acceleration) / CarPhysics.BRAKE_DECEL, 0.0, 1.0)
+	var steering := plan.steering_for(physics, block.angular_speed)
+	_step_controls(plan.dt, throttle, block.kind == PlanningPlan.ControlKind.BRAKE, steering, false, strength)
+	plan_tick += 1
+	return steering
+
+func _step_controls(delta: float, throttle: float, brake: bool, steering: float, drifting: bool, brake_strength: float) -> void:
 	_update_surface_effect(delta)
-	var throttle := Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)
-	var brake := Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN)
-	var steering := float(int(Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT)) - int(Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)))
-	var drifting := Input.is_key_pressed(KEY_SPACE)
-	var brake_strength := 1.0
-	if control_query.is_valid():
-		var controls: Dictionary = control_query.call(control_time)
-		throttle = float(controls.throttle) > 0.0
-		brake = bool(controls.brake)
-		steering = float(controls.steering)
-		drifting = bool(controls.drifting)
-		brake_strength = float(controls.brake_strength)
-		physics.step(delta, float(controls.throttle), brake, steering, drifting, brake_strength)
-	else:
-		physics.step(delta, float(throttle), brake, steering, drifting)
-	control_time += delta
+	physics.step(delta, throttle, brake, steering, drifting, brake_strength)
+
+func _publish_step(delta: float, steering: float, accelerating: bool) -> void:
 	_update_pose()
-	_update_visuals(delta, steering, throttle)
+	_update_visuals(delta, steering, accelerating)
 	_update_skid_feedback()
 	telemetry_updated.emit(physics)
 	physics_advanced.emit(physics, physics.is_braking)
