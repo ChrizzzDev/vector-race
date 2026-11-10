@@ -2,6 +2,10 @@ extends SceneTree
 
 # Ejecutar con: Godot --headless --path . --script res://scripts/car/phase4_smoke.gd
 func _initialize() -> void:
+	var components := PlanningTrajectoryView.turn_components(Vector2(3, 0), Vector2(-2, 4))
+	if components.tangent + components.normal != Vector2(-2, 4) or not is_equal_approx(components.radius, 2.25):
+		_fail("La descomposición de aceleración o el radio son incorrectos")
+		return
 	var track := load("res://tracks/primer_tramo.tres") as TrackData
 	var route: PackedVector2Array = TrackValidator.validate(track).points
 	var challenge := PlanningChallenge.new()
@@ -75,9 +79,37 @@ func _check_scene(editor: Node) -> void:
 		_fail("Las marcas no se limpiaron al volver al editor")
 		return
 	await create_timer(0.8, true, false, true).timeout
+	_check_checkpoint_and_surface(editor)
+
+func _check_checkpoint_and_surface(editor: Node) -> void:
+	editor.call("_load_track", "res://tracks/primer_tramo.tres")
+	var track := editor.get("track") as TrackData
+	var cell := Vector2i(3, 5)
+	track.checkpoints.append(CheckpointData.new(cell, 0.4))
+	track.surface_zones.append(SurfaceZoneData.new(SurfaceZoneData.Kind.BOOST, cell))
+	editor.call("_refresh_views")
+	editor.call("_start_planning")
+	var blocks: Array[Dictionary] = [{"kind": PlanningPlan.ControlKind.HOLD, "acceleration": 0.0, "duration": 1.5}]
+	editor.call("_on_plan_blocks_changed", blocks)
+	var prediction: Dictionary = editor.get("predicted_result")
+	editor.call("_drive_from_plan")
+	var car := editor.get("race_car") as VectorCar
+	var boosted := false
+	for i in range(prediction.tick_positions.size() - 1):
+		car._physics_process(0.001)
+		boosted = boosted or not car.physics.surface_pad_acceleration.is_zero_approx()
+		if car.physics.position != prediction.tick_positions[i + 1]:
+			_fail("Una superficie o el tiempo visual alteró el plan en el tick %d" % (i + 1))
+			return
+	var attempt := editor.get("attempt") as RaceAttempt
+	if not boosted or editor.get("next_checkpoint_index") != 1 or not attempt.finished or attempt.medals() != prediction.awards:
+		_fail("El plan con impulso y checkpoint no conserva el resultado real")
+		return
+	editor.call("_exit_drive")
+	await create_timer(1.1, true, false, true).timeout
 	editor.queue_free()
 	await process_frame
-	print("OK: predicción vectorial, física y flujo de planeación")
+	print("OK: giro, vectores y paridad exacta con impulso, checkpoint y medallas")
 	quit(0)
 
 func _fail(message: String) -> void:

@@ -60,9 +60,6 @@ func _ready() -> void:
 	timeline_title.add_theme_font_size_override("font_size", 18)
 	timeline_title.add_theme_color_override("font_color", UITheme.GOLD)
 	column.add_child(timeline_title)
-	blocks_list = VBoxContainer.new()
-	blocks_list.add_theme_constant_override("separation", 5)
-	column.add_child(blocks_list)
 	var add_row := GridContainer.new()
 	add_row.columns = 2
 	add_row.add_theme_constant_override("h_separation", 5)
@@ -92,6 +89,9 @@ func _ready() -> void:
 	teacher_notes.add_theme_color_override("font_color", UITheme.GOLD)
 	teacher_notes.visible = false
 	column.add_child(teacher_notes)
+	blocks_list = VBoxContainer.new()
+	blocks_list.add_theme_constant_override("separation", 5)
+	column.add_child(blocks_list)
 	var footer := HBoxContainer.new()
 	footer.add_theme_constant_override("separation", 8)
 	body.add_child(footer)
@@ -157,12 +157,13 @@ func show_result(challenge: PlanningChallenge, guess: Vector2) -> void:
 func show_prediction_status(result: Dictionary) -> void:
 	var awards: Dictionary = result.awards
 	var lines := PackedStringArray()
+	var displayed_seconds := floorf(float(result.elapsed) * 100.0) / 100.0
 	if result.finished:
-		lines.append("Llega a meta en %.2f s." % result.elapsed)
+		lines.append("Llega a meta en %.2f s." % displayed_seconds)
 	elif result.fell:
 		lines.append("No llega a meta: cae fuera de pista.")
 	else:
-		lines.append("No llega a meta al terminar el plan (%.2f s)." % result.elapsed)
+		lines.append("No llega a meta al terminar el plan (%.2f s)." % displayed_seconds)
 	if result.offroad_index >= 0:
 		var point: Vector2 = result.exit_point
 		lines.append("Sale en t = %.2f s, en (%.2f, %.2f). Hasta %.2f celdas del borde." % [result.exit_time, point.x, point.y, result.outside_distance])

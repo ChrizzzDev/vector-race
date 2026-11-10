@@ -494,9 +494,11 @@ En carrera, puedes sostener dirección y acelerador a la vez."""
 	prediction_error_label.anchor_right = 1.0
 	prediction_error_label.offset_left = 16.0
 	prediction_error_label.offset_right = -16.0
-	prediction_error_label.offset_top = 105.0
-	prediction_error_label.offset_bottom = 160.0
-	prediction_error_label.add_theme_font_size_override("font_size", 32)
+	prediction_error_label.anchor_top = 1.0
+	prediction_error_label.anchor_bottom = 1.0
+	prediction_error_label.offset_top = -96.0
+	prediction_error_label.offset_bottom = -16.0
+	prediction_error_label.add_theme_font_size_override("font_size", 27)
 	prediction_error_label.add_theme_color_override("font_color", UITheme.GOLD)
 	prediction_error_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	prediction_error_label.visible = false
@@ -954,7 +956,7 @@ func _update_camera(delta: float) -> void:
 	if race_mode and planned_run and plan_comparison_shown:
 		var view := get_viewport().get_visible_rect().size
 		var left := vector_panel.size.x + EDITOR_MARGIN * 2.0
-		var safe := Rect2(Vector2(left, 170.0), Vector2(maxf(1.0, view.x - left - EDITOR_MARGIN), maxf(1.0, view.y - 186.0)))
+		var safe := Rect2(Vector2(left, 170.0), Vector2(maxf(1.0, view.x - left - EDITOR_MARGIN), maxf(1.0, view.y - 274.0)))
 		var frame := _fit_projection(comparison_bounds.grow(0.58), safe)
 		desired_size = frame.z
 		focus = camera.global_transform.basis.x * frame.x + camera.global_transform.basis.y * frame.y
@@ -1873,6 +1875,7 @@ func _show_plan_comparison() -> void:
 	if plan_comparison_shown or predicted_result.is_empty():
 		return
 	plan_comparison_shown = true
+	vector_arrows.hide()
 	var maximum := planning_trajectory.show_comparison(predicted_result)
 	comparison_bounds = _projected_track_bounds()
 	for path in [predicted_result.samples, planning_trajectory.real_samples]:

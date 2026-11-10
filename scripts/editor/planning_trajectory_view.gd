@@ -10,6 +10,7 @@ var label_area := Rect2()
 var labels_result: Dictionary = {}
 var change_cards: Array[PanelContainer] = []
 var hover_card: PanelContainer
+var exit_card: PanelContainer
 var hover_label: Label
 var leaders: Array[PackedVector2Array] = []
 var turn_root: Node3D
@@ -57,6 +58,9 @@ func _ready() -> void:
 	normal_material = _line_material(UITheme.LILAC)
 	magenta_material = _line_material(UITheme.MAGENTA)
 	magenta_glow = _glow_material(UITheme.MAGENTA)
+	magenta_glow.render_priority = 1
+	magenta_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	magenta_material.render_priority = 2
 	visible = false
 
 func set_teacher_mode(enabled: bool) -> void:
@@ -177,6 +181,10 @@ func clear() -> void:
 		cards_root.remove_child(card)
 		card.queue_free()
 	change_cards.clear()
+	if is_instance_valid(exit_card):
+		cards_root.remove_child(exit_card)
+		exit_card.queue_free()
+		exit_card = null
 	if cards_root != null:
 		cards_root.hide()
 	for root in [vectors_root, turn_root]:
@@ -190,16 +198,23 @@ func set_label_area(area: Rect2) -> void:
 
 func _process(_delta: float) -> void:
 	var camera := get_viewport().get_camera_3d()
-	cards_root.visible = visible and teacher_mode and label_area.has_area() and camera != null and not labels_result.is_empty()
+	cards_root.visible = visible and (teacher_mode or exit_card != null) and label_area.has_area() and camera != null and not labels_result.is_empty()
 	if not cards_root.visible:
 		return
 	leaders.clear()
 	var occupied: Array[Rect2] = []
 	var samples: PackedVector2Array = labels_result.samples
+	if exit_card != null:
+		_place_card(exit_card, _screen_point(camera, labels_result.exit_point), occupied)
+	hover_card.hide()
+	if not teacher_mode:
+		for card in change_cards:
+			card.hide()
+		cards_root.queue_redraw()
+		return
 	for card in change_cards:
 		var index: int = card.get_meta("sample")
 		_place_card(card, _screen_point(camera, samples[index]), occupied)
-	hover_card.hide()
 	var mouse := get_viewport().get_mouse_position()
 	if label_area.has_point(mouse):
 		var nearest := -1
@@ -356,15 +371,7 @@ func _mark_exit(result: Dictionary) -> void:
 	marker.modulate = UITheme.error_color()
 	marker.position = Vector3(point.x, 0.34, point.y)
 	seconds_root.add_child(marker)
-	var caption := Label3D.new()
-	caption.text = "Sales en t = %.1f s\nHasta %.2f celdas del borde" % [result.exit_time, result.outside_distance]
-	caption.font_size = 28
-	caption.pixel_size = 0.008
-	caption.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	caption.no_depth_test = true
-	caption.modulate = UITheme.INK
-	caption.position = marker.position + Vector3.UP * 0.38
-	seconds_root.add_child(caption)
+	exit_card = _make_card("Sales en t = %.2f s\nHasta %.2f celdas del borde" % [result.exit_time, result.outside_distance])
 
 func _trace(mesh: ImmediateMesh, points: PackedVector2Array, color: Material, glow: Material, height: float) -> void:
 	_ribbon(mesh, points, glow, height - 0.006, 0.108)
