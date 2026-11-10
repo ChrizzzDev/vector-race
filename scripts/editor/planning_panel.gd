@@ -19,20 +19,30 @@ var blocks: Array[Dictionary] = []
 var teacher_mode := false
 var touch_layout := false
 var controls_column: VBoxContainer
+var body: VBoxContainer
+var toggle_button: Button
+var collapsed := false
+var panel_view_size := Vector2.ZERO
 
 func _ready() -> void:
 	super._ready()
 	position = Vector2(16, 16)
-	custom_minimum_size.x = 500
 	controls_column = VBoxContainer.new()
 	controls_column.add_theme_constant_override("separation", 8)
 	add_child(controls_column)
-	controls_column.add_child(UITheme.badge("PLAN DE CARRERA", UITheme.LILAC, 23))
+	toggle_button = Button.new()
+	toggle_button.pressed.connect(_toggle_panel)
+	UITheme.accent_button(toggle_button, UITheme.LILAC)
+	controls_column.add_child(toggle_button)
+	body = VBoxContainer.new()
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_theme_constant_override("separation", 8)
+	controls_column.add_child(body)
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(470, 420)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.follow_focus = true
-	controls_column.add_child(scroll)
+	body.add_child(scroll)
 	var column := VBoxContainer.new()
 	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	column.add_theme_constant_override("separation", 8)
@@ -49,8 +59,10 @@ func _ready() -> void:
 	blocks_list = VBoxContainer.new()
 	blocks_list.add_theme_constant_override("separation", 5)
 	column.add_child(blocks_list)
-	var add_row := HBoxContainer.new()
-	add_row.add_theme_constant_override("separation", 5)
+	var add_row := GridContainer.new()
+	add_row.columns = 2
+	add_row.add_theme_constant_override("h_separation", 5)
+	add_row.add_theme_constant_override("v_separation", 5)
 	column.add_child(add_row)
 	for entry in [["+ Acelerar", ControlKind.ACCELERATE], ["+ Frenar", ControlKind.BRAKE], ["+ Mantener", ControlKind.HOLD], ["+ Girar", ControlKind.TURN]]:
 		var add_button := Button.new()
@@ -59,7 +71,7 @@ func _ready() -> void:
 		add_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		add_row.add_child(add_button)
 	var auto_brake_button := Button.new()
-	auto_brake_button.text = "Auto-frenar · proponer instante"
+	auto_brake_button.text = "Auto-frenar"
 	UITheme.accent_button(auto_brake_button, UITheme.GOLD)
 	auto_brake_button.pressed.connect(func() -> void: auto_brake_requested.emit())
 	column.add_child(auto_brake_button)
@@ -68,7 +80,7 @@ func _ready() -> void:
 	result_label.custom_minimum_size.y = 54
 	column.add_child(result_label)
 	var teacher_button := CheckButton.new()
-	teacher_button.text = "Modo profesor · vectores y valores"
+	teacher_button.text = "Modo profesor"
 	teacher_button.toggled.connect(func(enabled: bool) -> void:
 		teacher_mode = enabled
 		teacher_notes.visible = enabled
@@ -82,9 +94,9 @@ func _ready() -> void:
 	column.add_child(teacher_notes)
 	var footer := HBoxContainer.new()
 	footer.add_theme_constant_override("separation", 8)
-	controls_column.add_child(footer)
+	body.add_child(footer)
 	var back_button := Button.new()
-	back_button.text = "Volver al editor (Esc)"
+	back_button.text = "Volver (Esc)"
 	back_button.pressed.connect(func() -> void: back_requested.emit())
 	footer.add_child(back_button)
 	drive_button = Button.new()
@@ -93,6 +105,19 @@ func _ready() -> void:
 	drive_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	drive_button.pressed.connect(func() -> void: drive_requested.emit())
 	footer.add_child(drive_button)
+	fit_viewport(get_viewport().get_visible_rect().size)
+
+func fit_viewport(viewport_size: Vector2) -> void:
+	panel_view_size = viewport_size
+	body.visible = not collapsed
+	toggle_button.text = "Plan de carrera  ▸" if collapsed else "Plan de carrera  ▾"
+	toggle_button.tooltip_text = "Expandir plan" if collapsed else "Colapsar plan"
+	var available_width := floorf(viewport_size.x * 0.30)
+	size = Vector2(minf(available_width, 172.0) if collapsed else available_width, 0.0 if collapsed else viewport_size.y - 32.0)
+
+func _toggle_panel() -> void:
+	collapsed = not collapsed
+	fit_viewport(panel_view_size)
 
 func set_touch_layout(enabled: bool) -> void:
 	if enabled == touch_layout:
@@ -107,6 +132,8 @@ func _resize_inputs(parent: Node) -> void:
 		_resize_inputs(child)
 
 func present(challenge: PlanningChallenge) -> void:
+	collapsed = false
+	fit_viewport(panel_view_size)
 	scenario.text = "Desde p₀ = (%.2f, %.2f) · v₀ = (%.2f, %.2f) celdas/s" % [
 		challenge.initial_position.x, challenge.initial_position.y,
 		challenge.initial_velocity.x, challenge.initial_velocity.y
@@ -179,9 +206,12 @@ func _rebuild_blocks() -> void:
 		kind_select.add_item("Mantener", ControlKind.HOLD)
 		kind_select.add_item("Girar", ControlKind.TURN)
 		kind_select.select(int(block.kind))
-		kind_select.custom_minimum_size.x = 108
+		kind_select.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		kind_select.item_selected.connect(_set_kind.bind(index))
 		row.add_child(kind_select)
+		var values := HBoxContainer.new()
+		values.add_theme_constant_override("separation", 4)
+		block_rows.add_child(values)
 		var acceleration := SpinBox.new()
 		var longitudinal := int(block.kind) in [ControlKind.ACCELERATE, ControlKind.BRAKE]
 		acceleration.min_value = 0.1 if longitudinal else 0.0
@@ -189,19 +219,21 @@ func _rebuild_blocks() -> void:
 		acceleration.step = 0.1
 		acceleration.suffix = "a"
 		acceleration.custom_minimum_size.x = 68
+		acceleration.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		acceleration.value = float(block.acceleration)
 		acceleration.editable = longitudinal
 		acceleration.value_changed.connect(_set_acceleration.bind(index))
-		row.add_child(acceleration)
+		values.add_child(acceleration)
 		var duration := SpinBox.new()
 		duration.min_value = 0.1
 		duration.max_value = 20.0
 		duration.step = 0.1
 		duration.suffix = "s"
 		duration.custom_minimum_size.x = 65
+		duration.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		duration.value = float(block.duration)
 		duration.value_changed.connect(_set_duration.bind(index))
-		row.add_child(duration)
+		values.add_child(duration)
 		for entry in [["↑", -1], ["↓", 1]]:
 			var move_button := Button.new()
 			move_button.text = entry[0]
@@ -227,6 +259,7 @@ func _add_turn_inputs(block_rows: VBoxContainer, index: int) -> void:
 	direction.add_item("Izquierda")
 	direction.add_item("Derecha")
 	direction.select(1 if angular_speed < 0.0 else 2 if angular_speed > 0.0 else 0)
+	direction.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(direction)
 	var rate := SpinBox.new()
 	rate.min_value = 1.0

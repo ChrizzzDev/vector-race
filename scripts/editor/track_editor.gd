@@ -616,6 +616,7 @@ func _layout_floating_ui() -> void:
 		button.text = button.text.get_slice(" · ", 0) if touch_available else button.text
 	vector_panel.set_touch_layout(touch_available)
 	planning_panel.set_touch_layout(touch_available)
+	planning_panel.fit_viewport(viewport_size)
 	var card_count := piece_buttons.size()
 	var row_count := piece_row.get_child_count()
 	var gaps := (row_count - 1) * piece_row.get_theme_constant("separation")
@@ -951,8 +952,15 @@ func _update_camera(delta: float) -> void:
 		focus = Vector3(race_car.physics.position.x, 0.0, race_car.physics.position.y)
 		desired_size = _track_camera_size() + minf(race_car.physics.velocity.length() * 0.18, 1.5)
 	elif planning_mode and planning_challenge != null:
-		focus = Vector3(planning_challenge.initial_position.x, 0.0, planning_challenge.initial_position.y)
-		desired_size = _track_camera_size()
+		var view := get_viewport().get_visible_rect().size
+		var safe_rect := _planning_free_rect()
+		var bounds := _projected_track_bounds().grow(0.58)
+		var right := camera.global_transform.basis.x
+		var up := camera.global_transform.basis.y
+		var center := bounds.get_center()
+		var shift := safe_rect.get_center() - view * 0.5
+		desired_size = maxf(3.5, maxf(bounds.size.x / safe_rect.size.x, bounds.size.y / safe_rect.size.y) * view.y)
+		focus = right * (center.x - shift.x * desired_size / view.y) + up * (center.y + shift.y * desired_size / view.y)
 	else:
 		desired_size *= editor_zoom
 		var viewport_size := get_viewport().get_visible_rect().size
@@ -965,6 +973,11 @@ func _update_camera(delta: float) -> void:
 	camera.position = (camera.position - last_shake_offset).lerp(focus + camera_offset, blend) + ShakeService.offset
 	last_shake_offset = ShakeService.offset
 	camera.size = lerpf(camera.size, desired_size, blend)
+
+func _planning_free_rect() -> Rect2:
+	var view := get_viewport().get_visible_rect().size
+	var left := planning_panel.size.x + EDITOR_MARGIN * 2.0
+	return Rect2(Vector2(left, EDITOR_MARGIN), Vector2(maxf(view.x - left - EDITOR_MARGIN, 1.0), maxf(view.y - EDITOR_MARGIN * 2.0, 1.0)))
 
 func _editor_camera_size() -> float:
 	var viewport_size := get_viewport().get_visible_rect().size
