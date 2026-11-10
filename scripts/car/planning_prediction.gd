@@ -30,9 +30,13 @@ func simulate(track: TrackData, route: PackedVector2Array, challenge: PlanningCh
 	var changes: Array[Dictionary] = []
 	var turning: Array[bool] = [false]
 	var offroad_index := -1
+	var exit_point := Vector2.ZERO
+	var exit_time := 0.0
+	var outside_distance := 0.0
 	var outside_time := 0.0
 	for block in plan.blocks:
 		while car.plan_tick < int(block.end_tick):
+			var previous_position := car.physics.position
 			car.step_plan()
 			var previous_progress := attempt.progress
 			var road_distance := road.distance_to_road(car.physics.position)
@@ -45,16 +49,23 @@ func simulate(track: TrackData, route: PackedVector2Array, challenge: PlanningCh
 					break
 				attempt.time_limit += (checkpoint.data as CheckpointData).bonus_seconds
 				next_checkpoint += 1
+			var clearance := road.clearance_to_road(car.physics.position)
+			outside_distance = maxf(outside_distance, clearance)
+			var first_exit := clearance > 0.0 and offroad_index < 0
+			if first_exit:
+				var fraction := _edge_fraction(road, previous_position, car.physics.position)
+				exit_point = previous_position.lerp(car.physics.position, fraction)
+				exit_time = (float(car.plan_tick - 1) + fraction) * plan.dt
 			var ended := attempt.finished or outside_time >= TrackRoadLimits.COYOTE_SECONDS
 			var boundary := car.plan_tick == int(block.end_tick)
-			if car.plan_tick % SAMPLE_TICKS == 0 or ended or boundary or (outside and offroad_index < 0):
+			if car.plan_tick % SAMPLE_TICKS == 0 or ended or boundary or first_exit:
 				samples.append(car.physics.position)
 				times.append(float(car.plan_tick) * plan.dt)
 				headings.append(car.physics.heading)
 				velocities.append(car.physics.velocity)
 				accelerations.append(car.physics.acceleration)
 				turning.append(not is_zero_approx(float(block.angular_speed)))
-				if outside and offroad_index < 0:
+				if first_exit:
 					offroad_index = samples.size() - 1
 			if ended:
 				break
@@ -71,12 +82,26 @@ func simulate(track: TrackData, route: PackedVector2Array, challenge: PlanningCh
 		"turning": turning,
 		"changes": changes,
 		"offroad_index": offroad_index,
+		"exit_point": exit_point,
+		"exit_time": exit_time,
+		"outside_distance": outside_distance,
 		"awards": attempt.medals(),
 		"finished": attempt.finished,
 		"elapsed": attempt.elapsed,
 	}
 	car.free()
 	return result
+
+func _edge_fraction(road: TrackRoadLimits, inside: Vector2, outside: Vector2) -> float:
+	var lower := 0.0
+	var upper := 1.0
+	for _i in range(10):
+		var middle := (lower + upper) * 0.5
+		if road.clearance_to_road(inside.lerp(outside, middle)) > 0.0:
+			upper = middle
+		else:
+			lower = middle
+	return (lower + upper) * 0.5
 
 func _surface_at(point: Vector2) -> SurfaceZoneData:
 	var nearest: SurfaceZoneData

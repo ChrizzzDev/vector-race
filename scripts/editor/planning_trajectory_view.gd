@@ -11,6 +11,8 @@ var normal_material: StandardMaterial3D
 var final_ghost: GhostCar
 var cyan_material: StandardMaterial3D
 var red_material: StandardMaterial3D
+var cyan_glow: StandardMaterial3D
+var red_glow: StandardMaterial3D
 var gold_material: StandardMaterial3D
 var magenta_material: StandardMaterial3D
 var teacher_mode := false
@@ -35,6 +37,8 @@ func _ready() -> void:
 	add_child(final_ghost)
 	cyan_material = _line_material(UITheme.CYAN)
 	red_material = _line_material(UITheme.error_color())
+	cyan_glow = _glow_material(UITheme.CYAN)
+	red_glow = _glow_material(UITheme.error_color())
 	gold_material = _line_material(UITheme.GOLD)
 	normal_material = _line_material(UITheme.LILAC)
 	magenta_material = _line_material(UITheme.MAGENTA)
@@ -55,10 +59,15 @@ func show_prediction(result: Dictionary) -> void:
 	var mesh := ImmediateMesh.new()
 	var offroad_index := int(result.offroad_index)
 	if offroad_index < 0:
-		_append_path(mesh, samples, 0, samples.size() - 1, cyan_material)
+		_trace(mesh, samples, cyan_material, cyan_glow, 0.24)
 	else:
-		_append_path(mesh, samples, 0, offroad_index, cyan_material)
-		_append_path(mesh, samples, maxi(offroad_index - 1, 0), samples.size() - 1, red_material)
+		var inside := samples.slice(0, offroad_index)
+		inside.append(result.exit_point)
+		var outside := PackedVector2Array([result.exit_point])
+		outside.append_array(samples.slice(offroad_index))
+		_trace(mesh, inside, cyan_material, cyan_glow, 0.24)
+		_trace(mesh, outside, red_material, red_glow, 0.24)
+		_mark_exit(result)
 	line.mesh = mesh
 	var times: PackedFloat32Array = result.times
 	var next_second := 1
@@ -208,6 +217,49 @@ func _draw_vector(point: Vector2, vector: Vector2, color: Color, material: Mater
 	label.position = finish + Vector3(0.0, 0.1, 0.0)
 	parent.add_child(label)
 
+func _mark_exit(result: Dictionary) -> void:
+	var point: Vector2 = result.exit_point
+	var marker := Label3D.new()
+	marker.text = "X"
+	marker.font = UITheme.DISPLAY_FONT
+	marker.font_size = 40
+	marker.pixel_size = 0.008
+	marker.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	marker.no_depth_test = true
+	marker.modulate = UITheme.error_color()
+	marker.position = Vector3(point.x, 0.34, point.y)
+	seconds_root.add_child(marker)
+	var caption := Label3D.new()
+	caption.text = "Sales en t = %.1f s\nHasta %.2f celdas del borde" % [result.exit_time, result.outside_distance]
+	caption.font_size = 28
+	caption.pixel_size = 0.008
+	caption.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	caption.no_depth_test = true
+	caption.modulate = UITheme.INK
+	caption.position = marker.position + Vector3.UP * 0.38
+	seconds_root.add_child(caption)
+
+func _trace(mesh: ImmediateMesh, points: PackedVector2Array, color: Material, glow: Material, height: float) -> void:
+	_ribbon(mesh, points, glow, height - 0.006, 0.108)
+	_ribbon(mesh, points, color, height, 0.036)
+
+func _ribbon(mesh: ImmediateMesh, points: PackedVector2Array, material: Material, height: float, width: float) -> void:
+	if points.size() < 2:
+		return
+	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP, material)
+	for i in range(points.size()):
+		var tangent := points[mini(i + 1, points.size() - 1)] - points[maxi(0, i - 1)]
+		var side := tangent.normalized().orthogonal() * width
+		mesh.surface_add_vertex(Vector3(points[i].x + side.x, height, points[i].y + side.y))
+		mesh.surface_add_vertex(Vector3(points[i].x - side.x, height, points[i].y - side.y))
+	mesh.surface_end()
+
+func _glow_material(color: Color) -> StandardMaterial3D:
+	var material := _line_material(Color(color, 0.24))
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.render_priority = -1
+	return material
+
 func _append_path(mesh: ImmediateMesh, samples: PackedVector2Array, from_index: int, to_index: int, material: Material) -> void:
 	if to_index <= from_index:
 		return
@@ -220,5 +272,6 @@ func _line_material(color: Color) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	material.no_depth_test = true
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	material.albedo_color = color
 	return material
